@@ -11,6 +11,7 @@ Chi phí vận hành 0 đồng: Google gợi ý tìm kiếm (miễn phí), Keywo
 |---|---|
 | `workflows/seo-tong.workflow.json` | **SEO TỔNG**: một nút chạy toàn bộ quy trình, có công tắc bật/tắt từng bước |
 | `workflows/seo-sem-workflows.json` | 7 bước con SEO 1–7 (mở rộng seed, chấm điểm KP, SERP, gom nhóm, trang hiện có, đối thủ, sitemap đối thủ) |
+| (trong seo-sem-workflows.json) SEO 8 | Viết bài tự động bằng Gemini API gói miễn phí, 6:00 mỗi sáng |
 | `workflows/seo-auto-post.workflow.json` | Gửi bài "Sẵn sàng" từ Sheet lên API của web (8:00), cập nhật trạng thái (18:00) |
 | `scripts/` | Script sinh lại các file workflow, script khởi động n8n, script kiểm tra token API |
 | `docs/` | Hướng dẫn vận hành và thiết kế chi tiết từng bước |
@@ -25,6 +26,7 @@ Chi phí vận hành 0 đồng: Google gợi ý tìm kiếm (miễn phí), Keywo
    - Google Sheets OAuth2 (cần OAuth client của Google Cloud, redirect `http://localhost:5678/rest/oauth2-credential/callback`).
    - Header Auth cho API đăng bài: `Authorization` = `Bearer <token>`.
    - Header Auth cho Serper: `X-API-KEY` = `<key>`.
+   - Header Auth cho Gemini: `x-goog-api-key` = `<key>` (aistudio.google.com).
 6. Mở workflow **SEO TỔNG** và bấm **Execute workflow**.
 
 API đăng bài phía web (Laravel) nhận `POST /api/posts` và luôn lưu bài ở trạng thái nháp; xem `docs/HUONG-DAN-N8N.md`.

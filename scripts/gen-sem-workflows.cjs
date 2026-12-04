@@ -18,6 +18,7 @@ const COLS = {
   Mapping: ["nhom","tu_khoa_chinh","intent","trang_goi_y","diem_khop","huong_xu_ly","trang_chot","ly_do","trang_thai"],
   DoiThu: ["nhom","tu_khoa_chinh","vi_tri","url","so_chu","so_h2","cac_h2","co_bang","co_faq","co_video","co_gia","lam_tot_hon"],
   DoiThuWeb: ["domain","sitemap_url","so_lan_tren_serp","trang_thai","so_bai","ngay_quet"],
+  HangDoi: ["ma_bai","trang_thai","title","slug","focus_keyword","meta_title","meta_description","excerpt","content_html","tags","category_slugs","product_slugs_or_skus","pillar_slug","faq_json","featured_image_url","published_at","post_id","state","preview_url","admin_edit_url","public_url","gui_luc","ghi_chu"],
   DoiThuBaiViet: ["domain","url","tieu_de","h1","so_chu_trang","do_trung_web_minh","khoang_trong","ghi_chu","ngay_quet"],
 };
 const schema = (sheet) => COLS[sheet].map((c) => ({ id: c, displayName: c, required: false, defaultMatch: false, display: true, type: "string", canBeUsedToMatch: true }));
@@ -691,6 +692,165 @@ return $('Chỉ đối thủ cần quét').all().map((i) => ({ json: { domain: i
   return wf('SemCompSitemap7', 'SEO 7 - Quét sitemap đối thủ', nodes, c);
 })();
 
+// ---------------------------------------------------------------- SEO 8 (Gemini writer)
+// Free-tier Gemini API writes one article per run for the top "Tạo mới" group and queues it in HangDoi.
+const GEMINI_CRED = { httpHeaderAuth: { id: '', name: 'Header Auth account 3' } };
+const seo8 = (() => {
+  seq = 0;
+  const pickModel = String.raw`
+// Use the configured model if this key can call it, else the newest Flash model that supports generateContent.
+const want = String($('Cấu hình').first().json.model || '').replace(/^models\//, '');
+const list = ($input.first().json.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace(/^models\//, ''));
+let model = list.includes(want) ? want : '';
+if (!model) {
+  const flash = list.filter((n) => /flash/.test(n) && !/lite|image|tts|live|audio|thinking|exp/.test(n));
+  const ver = (n) => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || '0');
+  flash.sort((a, b) => ver(b) - ver(a) || (/preview/.test(a) ? 1 : 0) - (/preview/.test(b) ? 1 : 0));
+  model = flash[0] || want || 'gemini-flash-latest';
+}
+return [{ json: { model, available: list.length } }];`;
+
+  const brief = LIB + String.raw`
+// Pick the next topic and build the writing brief (all facts the model may use come from the Sheet).
+const cfg = $('Cấu hình').first().json;
+const model = $('Chọn model').first().json.model;
+const written = new Set($('Đọc HangDoi').all().map((i) => norm(i.json.focus_keyword)).filter(Boolean));
+const clusters = {}; for (const i of $('Đọc Cluster').all()) clusters[norm(i.json.nhom)] = i.json;
+const master = $('Đọc Master').all().map((i) => i.json);
+const todo = $('Đọc Mapping').all().map((i) => i.json)
+  .filter((m) => s(m.huong_xu_ly) === 'Tạo mới' && !/Đã viết|Bỏ qua/.test(s(m.trang_thai)) && !written.has(norm(m.tu_khoa_chinh)))
+  .sort((a, b) => (+String((clusters[norm(b.nhom)] || {}).kp_cao_nhat || 0).replace(',', '.')) - (+String((clusters[norm(a.nhom)] || {}).kp_cao_nhat || 0).replace(',', '.')))
+  .slice(0, Math.max(1, +cfg.so_bai || 1));
+const plain = (t) => norm(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+const tok = (t) => new Set(plain(t).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !['may', 'cua', 'cho', 'nao', 'gia', 'the'].includes(w)));
+const pages = $('Đọc TrangHienCo').all().map((i) => i.json).filter((p) => /san-pham|danh-muc|tin-tuc\/[^/]+$/.test(s(p.url)) && !/chuyen-muc/.test(s(p.url)));
+const out = [];
+for (const m of todo) {
+  const c = clusters[norm(m.nhom)] || {};
+  const kws = s(c.cac_tu_khoa).split(', ').filter(Boolean);
+  const related = master.filter((r) => s(r.nhom) && norm(r.nhom) === norm(m.nhom)).map((r) => r.tu_khoa).slice(0, 12);
+  const comp = $('Đọc DoiThu').all().map((i) => i.json).filter((d) => norm(d.nhom) === norm(m.nhom))
+    .map((d) => '- ' + s(d.url) + ' (' + s(d.so_chu) + ' chữ, ' + s(d.so_h2) + ' mục H2, bảng: ' + s(d.co_bang) + ', FAQ: ' + s(d.co_faq) + '): ' + s(d.cac_h2).slice(0, 500)).join('\n');
+  const t = tok(m.tu_khoa_chinh + ' ' + kws.join(' '));
+  const links = pages.map((p) => { const pt = tok(s(p.tieu_de) + ' ' + s(p.url)); let n = 0; for (const w of t) if (pt.has(w)) n++; return { p, n }; })
+    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 8)
+    .map((x) => '- ' + s(x.p.url).replace('https://maytracdia.store', '') + ' : ' + s(x.p.tieu_de).replace(/ \| .*$/, '')
+      + (/san-pham/.test(s(x.p.url)) && s(x.p.meta_description) ? ' — THÔNG SỐ TRÊN WEB: ' + s(x.p.meta_description).replace(/Miễn phí vận chuyển.*$/i, '').slice(0, 220) : ''));
+  const pillar = pages.find((p) => /may-thuy-binh-la-gi/.test(s(p.url)));
+  const prompt = [
+    'Bạn là biên tập viên SEO của website bán thiết bị trắc địa maytracdia.store (Trắc địa Lê Linh, bán toàn quốc, chốt đơn qua Zalo/hotline).',
+    'Viết MỘT bài blog tiếng Việt có dấu, giọng chuyên môn, dễ hiểu cho kỹ sư, thợ trắc địa và nhà thầu.',
+    '',
+    'TỪ KHÓA CHÍNH: ' + m.tu_khoa_chinh,
+    'TỪ KHÓA PHỤ (lồng tự nhiên): ' + [...new Set([...kws, ...related])].filter((k) => norm(k) !== norm(m.tu_khoa_chinh)).join(', '),
+    'INTENT: ' + s(m.intent || c.intent),
+    '',
+    'ĐỐI THỦ ĐANG ĐỨNG TOP (phải sâu và hữu ích hơn họ, không sao chép):',
+    comp || '(chưa có dữ liệu đối thủ)',
+    '',
+    'LIÊN KẾT NỘI BỘ ĐƯỢC PHÉP DÙNG (chỉ dùng các đường dẫn này, dạng tương đối, 3–6 link):',
+    links.join('\n') || '- /danh-muc/may-thuy-binh : Máy thủy bình',
+    pillar ? '- ' + s(pillar.url).replace('https://maytracdia.store', '') + ' : bài trụ cột, BẮT BUỘC link ở đoạn mở đầu' : '',
+    '',
+    'YÊU CẦU:',
+    '- 1500–2200 chữ. Từ khóa chính xuất hiện trong 100 chữ đầu, trong title và ít nhất 1 thẻ H2.',
+    '- content_html chỉ dùng thẻ p, h2, h3, ul, ol, li, table/thead/tbody/tr/th/td, strong, em, a. KHÔNG dùng h1, không dùng markdown, không style/class.',
+    '- Có ít nhất 1 bảng, 1 danh sách bước hoặc checklist, ví dụ thực tế cụ thể.',
+    '- TUYỆT ĐỐI không bịa số liệu: thông số máy (độ phóng đại, sai số mm/km, chuẩn IP, trọng lượng...) CHỈ được lấy từ mục "THÔNG SỐ TRÊN WEB" ở trên; model nào không có thông số thì không nêu số. Không nêu giá bán, thống kê, năm thành lập, thị phần.',
+    '- Ví dụ tính toán được dùng số giả định nhưng phải ghi rõ là "ví dụ".',
+    '- Thuật ngữ: viết "mia" (KHÔNG viết "miara"), "bọt thủy", "góc i". Chu kỳ hiệu chuẩn viết "định kỳ", không ghi số tháng cụ thể.',
+    '- Cam kết của shop CHỈ được nêu: hiệu chuẩn máy trước khi giao, hỗ trợ kỹ thuật và hướng dẫn sử dụng, giao hàng toàn quốc, có cả máy mới và máy đã qua sử dụng. Không thêm cam kết khác (không "24/7", không "kiểm tra trước khi thanh toán", không "giấy chứng nhận", không tên thiết bị phòng lab).',
+    '- Dịch vụ của shop gọi là "hiệu chuẩn" (có thể nhắc từ "kiểm định" khi khách tìm từ đó). Không cam kết "chính hãng", "CO/CQ".',
+    '- Kết bài bằng đoạn kêu gọi: <a href="https://zalo.me/' + cfg.zalo + '"><strong>Chat Zalo ' + cfg.zalo_hien_thi + ' để được tư vấn miễn phí</strong></a>.',
+    '- faq: 4–6 câu hỏi người dùng hay hỏi, trả lời 1–3 câu, không lặp lại nguyên văn nội dung bài.',
+    '- meta_title ≤ 60 ký tự, meta_description 130–155 ký tự, có từ khóa chính.',
+    '- slug: không dấu, gạch ngang, ngắn gọn, chứa từ khóa chính.',
+    cfg.yeu_cau_them ? '- YÊU CẦU THÊM CỦA CHỦ SHOP: ' + cfg.yeu_cau_them : '',
+  ].join('\n');
+  const slugify = (t) => plain(t).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  out.push({ json: { nhom: m.nhom, tu_khoa_chinh: m.tu_khoa_chinh, model, ma_bai: 'AI-' + slugify(m.tu_khoa_chinh).slice(0, 40),
+    body: { contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.7, maxOutputTokens: 16384, responseMimeType: 'application/json',
+        responseSchema: { type: 'OBJECT', required: ['title', 'slug', 'meta_title', 'meta_description', 'excerpt', 'content_html', 'faq', 'tags'],
+          properties: { title: { type: 'STRING' }, slug: { type: 'STRING' }, meta_title: { type: 'STRING' }, meta_description: { type: 'STRING' }, excerpt: { type: 'STRING' }, content_html: { type: 'STRING' },
+            tags: { type: 'ARRAY', items: { type: 'STRING' } },
+            faq: { type: 'ARRAY', items: { type: 'OBJECT', required: ['question', 'answer'], properties: { question: { type: 'STRING' }, answer: { type: 'STRING' } } } } } } } } } });
+}
+return out;`;
+
+  const toRow = LIB + String.raw`
+// Gemini JSON -> HangDoi row (validated by the posting workflow before it goes to the website).
+const src = $('Chọn chủ đề & soạn đề bài').all();
+const cfg = $('Cấu hình').first().json;
+const out = [];
+$input.all().forEach((res, i) => {
+  const b = src[i] ? src[i].json : null; if (!b) return;
+  const r = res.json || {};
+  let a = null, err = '';
+  try {
+    const text = ((((r.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || '').join('');
+    a = JSON.parse(text);
+  } catch (e) { err = 'Không đọc được JSON từ Gemini'; }
+  if (r.error) err = 'Gemini ' + (r.error.code || '') + ': ' + (r.error.message || '').slice(0, 200);
+  if (!a || err) { out.push({ json: { ma_bai: b.ma_bai, trang_thai: 'Lỗi dữ liệu', title: b.tu_khoa_chinh, focus_keyword: b.tu_khoa_chinh, ghi_chu: (err || 'Gemini không trả bài') + ' (model ' + b.model + ')', gui_luc: '' } }); return; }
+  const html = s(a.content_html).replace(/<h1[\s>][\s\S]*?<\/h1>/gi, '').replace(/<(script|style|iframe)[\s\S]*?<\/\1>/gi, '');
+  out.push({ json: {
+    ma_bai: b.ma_bai, trang_thai: cfg.trang_thai_moi, title: s(a.title), slug: s(a.slug), focus_keyword: b.tu_khoa_chinh,
+    meta_title: s(a.meta_title), meta_description: s(a.meta_description), excerpt: s(a.excerpt), content_html: html,
+    tags: (a.tags || []).slice(0, 8).join(', '), category_slugs: cfg.chuyen_muc, product_slugs_or_skus: '',
+    pillar_slug: cfg.pillar_slug, faq_json: JSON.stringify((a.faq || []).slice(0, 8)), featured_image_url: '', published_at: '',
+    ghi_chu: 'Viết bằng ' + b.model + ' lúc ' + $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy HH:mm') + '. Cần người đọc lại trước khi Đăng.',
+  } });
+});
+return out;`;
+
+  const markMapping = String.raw`
+const rows = $('Dựng bài cho HangDoi').all();
+return $('Chọn chủ đề & soạn đề bài').all().filter((i, k) => rows[k] && rows[k].json.trang_thai !== 'Lỗi dữ liệu').map((i) => ({ json: { nhom: i.json.nhom, trang_thai: 'Đã viết' } }));`;
+
+  const nodes = [
+    note('## SEO 8 – Viết bài tự động bằng Gemini (miễn phí)\n6:00 mỗi sáng (hoặc bấm chạy): lấy nhóm từ khóa ưu tiên cao nhất ở tab **Mapping** có hướng xử lý "Tạo mới", gom từ khóa phụ, dàn ý đối thủ (tab DoiThu), link nội bộ (tab TrangHienCo), nhờ Gemini viết bài → thêm vào tab **HangDoi** (trạng thái trong node Cấu hình). 8:00 workflow "SEO auto post" gửi bài lên web dạng **nháp**.\nCredential **Gemini API**: Header Auth, Name = `x-goog-api-key`, Value = key từ aistudio.google.com.', [-300, -340], 560, 260),
+    manual([0, 0]),
+    node('Mỗi sáng 6:00', 'n8n-nodes-base.scheduleTrigger', 1.2, { rule: { interval: [{ field: 'days', triggerAtHour: 6 }] } }, [0, -160]),
+    node('Cấu hình', 'n8n-nodes-base.set', 3.4, { assignments: { assignments: [
+      { id: 'g1', name: 'model', value: 'gemini-3.5-flash', type: 'string' },
+      { id: 'g2', name: 'so_bai', value: 1, type: 'number' },
+      { id: 'g3', name: 'trang_thai_moi', value: 'Sẵn sàng', type: 'string' },
+      { id: 'g4', name: 'chuyen_muc', value: 'huong-dan-su-dung', type: 'string' },
+      { id: 'g5', name: 'pillar_slug', value: 'may-thuy-binh-la-gi-ung-dung-nhu-the-nao-trong-khao-sat-va-xay-dung', type: 'string' },
+      { id: 'g6', name: 'zalo', value: '0977932348', type: 'string' },
+      { id: 'g7', name: 'zalo_hien_thi', value: '0977 932 348', type: 'string' },
+      { id: 'g8', name: 'yeu_cau_them', value: '', type: 'string' },
+    ] }, options: {} }, [200, 0], { executeOnce: true }),
+    read('Đọc Mapping', 'Mapping', [400, 0], { once: true }),
+    read('Đọc Cluster', 'Cluster', [600, 0], { once: true }),
+    read('Đọc DoiThu', 'DoiThu', [800, 0], { once: true }),
+    read('Đọc Master', 'Master', [1000, 0], { once: true }),
+    read('Đọc TrangHienCo', 'TrangHienCo', [1200, 0], { once: true }),
+    read('Đọc HangDoi', 'HangDoi', [1400, 0], { once: true }),
+    node('Danh sách model', 'n8n-nodes-base.httpRequest', 4.2, {
+      method: 'GET', url: 'https://generativelanguage.googleapis.com/v1beta/models', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth',
+      sendQuery: true, queryParameters: { parameters: [{ name: 'pageSize', value: '1000' }] }, options: { response: { response: { neverError: true } } },
+    }, [1600, 0], { credentials: GEMINI_CRED, executeOnce: true }),
+    code('Chọn model', pickModel, [1800, 0]),
+    code('Chọn chủ đề & soạn đề bài', brief, [2000, 0]),
+    node('Gemini viết bài', 'n8n-nodes-base.httpRequest', 4.2, {
+      method: 'POST', url: "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $json.model + ':generateContent' }}",
+      authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth',
+      sendBody: true, specifyBody: 'json', jsonBody: '={{ JSON.stringify($json.body) }}',
+      options: { timeout: 295000, batching: { batch: { batchSize: 1, batchInterval: 15000 } } },
+    }, [2200, 0], { credentials: GEMINI_CRED, onError: 'continueRegularOutput', retryOnFail: true, maxTries: 5, waitBetweenTries: 5000 }),
+    code('Dựng bài cho HangDoi', toRow, [2400, 0]),
+    append('Thêm vào HangDoi', 'HangDoi', [2600, 0]),
+    code('Đánh dấu Mapping', markMapping, [2800, 0]),
+    upsert('Cập nhật Mapping', 'Mapping', 'nhom', [3000, 0]),
+  ];
+  for (const n of nodes) if (n.name === 'Đánh dấu Mapping') n.executeOnce = true;
+  const c = chain('Chạy', 'Cấu hình', 'Đọc Mapping', 'Đọc Cluster', 'Đọc DoiThu', 'Đọc Master', 'Đọc TrangHienCo', 'Đọc HangDoi', 'Danh sách model', 'Chọn model', 'Chọn chủ đề & soạn đề bài', 'Gemini viết bài', 'Dựng bài cho HangDoi', 'Thêm vào HangDoi', 'Đánh dấu Mapping', 'Cập nhật Mapping');
+  c['Mỗi sáng 6:00'] = { main: [[link('Cấu hình')]] };
+  return wf('SemGeminiWrite8', 'SEO 8 - Viết bài tự động (Gemini)', nodes, c);
+})();
+
 // ---------------------------------------------------------------- SEO TỔNG (master)
 // One workflow to open and run: calls the 7 SEM workflows and the posting workflow in order.
 const master = (() => {
@@ -705,13 +865,14 @@ const master = (() => {
     options: {},
   }, pos, { executeOnce: true });
   const nodes = [
-    note('## SEO TỔNG – chạy toàn bộ quy trình bằng 1 nút\nBấm **Execute workflow**. Các bước chạy lần lượt:\n1. Đọc trang hiện có trên web → 2. Mở rộng seed (tab Seed = Chạy) → 3. Chấm điểm KP\n4. Lấy SERP Google (tốn tối đa 40 lượt Serper) → chấm lại KP\n5. Gom nhóm & gợi ý trang đích → 6. Phân tích đối thủ theo nhóm\n7. Quét sitemap đối thủ (tab DoiThuWeb = Chạy) → 8. Gửi bài "Sẵn sàng" lên web dạng **nháp**\n\nBật/tắt từng bước nặng trong node **Cấu hình** (true/false). Lịch tự động 8:00 đăng bài và 18:00 cập nhật trạng thái vẫn chạy trong workflow "SEO auto post".', [-320, -360], 640, 300),
+    note('## SEO TỔNG – chạy toàn bộ quy trình bằng 1 nút\nBấm **Execute workflow**. Các bước chạy lần lượt:\n1. Đọc trang hiện có trên web → 2. Mở rộng seed (tab Seed = Chạy) → 3. Chấm điểm KP\n4. Lấy SERP Google (tốn tối đa 40 lượt Serper) → chấm lại KP\n5. Gom nhóm & gợi ý trang đích → 6. Phân tích đối thủ theo nhóm\n7. Quét sitemap đối thủ (tab DoiThuWeb = Chạy) → 8. Gemini viết bài vào HangDoi → 9. Gửi bài "Sẵn sàng" lên web dạng **nháp**\n\nBật/tắt từng bước nặng trong node **Cấu hình** (true/false). Lịch tự động 8:00 đăng bài và 18:00 cập nhật trạng thái vẫn chạy trong workflow "SEO auto post".', [-320, -360], 640, 300),
     manual([0, 0]),
     node('Webhook (localhost)', 'n8n-nodes-base.webhook', 2, { httpMethod: 'POST', path: 'seo-all', responseMode: 'onReceived', options: {} }, [0, 200], { webhookId: 'seo-all' }),
     node('Cấu hình', 'n8n-nodes-base.set', 3.4, { assignments: { assignments: [
       { id: 'c1', name: 'lay_serp', value: true, type: 'boolean' },
       { id: 'c2', name: 'phan_tich_doi_thu', value: true, type: 'boolean' },
       { id: 'c3', name: 'quet_sitemap_doi_thu', value: true, type: 'boolean' },
+      { id: 'c5', name: 'viet_bai_gemini', value: true, type: 'boolean' },
       { id: 'c4', name: 'dang_bai_nhap', value: true, type: 'boolean' },
     ] }, options: {} }, [220, 80]),
     call('1. Trang hiện có', 'SemSiteInvent05', [440, 80]),
@@ -725,8 +886,10 @@ const master = (() => {
     call('6. Phân tích đối thủ', 'SemCompetitor06', [2200, -40]),
     toggle('Quét sitemap đối thủ?', 'quet_sitemap_doi_thu', [2420, 80]),
     call('7. Quét sitemap đối thủ', 'SemCompSitemap7', [2640, -40]),
-    toggle('Đăng bài nháp?', 'dang_bai_nhap', [2860, 80]),
-    call('8. Gửi bài lên web (nháp)', 'cGy7p7VHBgIgBeJM', [3080, -40]),
+    toggle('Viết bài Gemini?', 'viet_bai_gemini', [2860, 80]),
+    call('8. Viết bài bằng Gemini', 'SemGeminiWrite8', [3080, -40]),
+    toggle('Đăng bài nháp?', 'dang_bai_nhap', [3300, 80]),
+    call('9. Gửi bài lên web (nháp)', 'cGy7p7VHBgIgBeJM', [3520, -40]),
   ];
   const L = (n) => link(n);
   const connections = {
@@ -742,9 +905,11 @@ const master = (() => {
     '5. Gom nhóm & phân bổ': { main: [[L('Phân tích đối thủ?')]] },
     'Phân tích đối thủ?': { main: [[L('6. Phân tích đối thủ')], [L('Quét sitemap đối thủ?')]] },
     '6. Phân tích đối thủ': { main: [[L('Quét sitemap đối thủ?')]] },
-    'Quét sitemap đối thủ?': { main: [[L('7. Quét sitemap đối thủ')], [L('Đăng bài nháp?')]] },
-    '7. Quét sitemap đối thủ': { main: [[L('Đăng bài nháp?')]] },
-    'Đăng bài nháp?': { main: [[L('8. Gửi bài lên web (nháp)')], []] },
+    'Quét sitemap đối thủ?': { main: [[L('7. Quét sitemap đối thủ')], [L('Viết bài Gemini?')]] },
+    '7. Quét sitemap đối thủ': { main: [[L('Viết bài Gemini?')]] },
+    'Viết bài Gemini?': { main: [[L('8. Viết bài bằng Gemini')], [L('Đăng bài nháp?')]] },
+    '8. Viết bài bằng Gemini': { main: [[L('Đăng bài nháp?')]] },
+    'Đăng bài nháp?': { main: [[L('9. Gửi bài lên web (nháp)')], []] },
   };
   // Each step runs once per master run, whatever its sub-workflow returned.
   for (const n of nodes) if (n.type === 'n8n-nodes-base.executeWorkflow') n.executeOnce = true;
@@ -752,7 +917,7 @@ const master = (() => {
 })();
 fs.writeFileSync(path.join(outDir, 'seo-tong.workflow.json'), JSON.stringify([master], null, 2));
 
-const all = [seo1, seo2, seo3, seo4, seo5, seo6, seo7];
+const all = [seo1, seo2, seo3, seo4, seo5, seo6, seo7, seo8];
 // Syntax-check every Code node.
 for (const w of all) for (const n of w.nodes) if (n.type === 'n8n-nodes-base.code') {
   try { new Function('$input', '$', '$now', '$json', n.parameters.jsCode); } catch (e) { throw new Error(w.name + ' / ' + n.name + ': ' + e.message); }

@@ -76,3 +76,24 @@ Node **Cấu hình** có 4 công tắc (true/false):
 
 Các workflow SEO 1–7 và "SEO auto post" vẫn giữ nguyên làm bước con (đừng xóa). Lịch tự động
 8:00 (đăng bài) và 18:00 (cập nhật trạng thái) nằm trong "SEO auto post". File: `seo-tong.workflow.json`.
+
+## Viết bài tự động bằng Gemini (SEO 8)
+
+- 6:00 mỗi sáng (hoặc bước 8 trong SEO TỔNG): chọn nhóm từ khóa ưu tiên cao nhất ở tab Mapping có "Tạo mới",
+  gửi Gemini (gói miễn phí) kèm từ khóa phụ, dàn ý đối thủ, link nội bộ và thông số sản phẩm lấy từ web,
+  ghi bài vào tab HangDoi trạng thái "Sẵn sàng" → 8:00 gửi lên web dạng nháp.
+- Credential: Header Auth `x-goog-api-key` = key từ aistudio.google.com/app/apikey.
+- Node **Cấu hình** của SEO 8: `model` (mặc định gemini-3.5-flash; nếu không gọi được sẽ tự chọn model Flash mới nhất),
+  `so_bai` (số bài mỗi lần), `trang_thai_moi` (đổi thành "Bản thảo" nếu muốn duyệt trong Sheet trước),
+  `yeu_cau_them` (gõ thêm yêu cầu cho Gemini, ví dụ "giọng văn thân mật hơn").
+- Bài Gemini viết vẫn cần người đọc lại trước khi bấm Đăng.
+
+## Phím tắt trên Desktop
+
+| Phím tắt | Tác dụng |
+|---|---|
+| **Mo n8n SEO** | Bật n8n nếu chưa chạy rồi mở workflow SEO TỔNG |
+| **Chay SEO TONG** | Chạy toàn bộ quy trình (không cần mở n8n) |
+| **Viet 1 bai Gemini** | Nhờ Gemini viết ngay 1 bài vào tab HangDoi |
+
+Các file gốc nằm trong thư mục `n8n`: `Mo n8n SEO.cmd`, `Chay SEO TONG.cmd`, `Viet 1 bai Gemini.cmd`.

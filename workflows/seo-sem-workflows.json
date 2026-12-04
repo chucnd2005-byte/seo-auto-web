@@ -4532,5 +4532,1049 @@
       "executionOrder": "v1",
       "timezone": "Asia/Ho_Chi_Minh"
     }
+  },
+  {
+    "id": "SemGeminiWrite8",
+    "name": "SEO 8 - Viết bài tự động (Gemini)",
+    "nodes": [
+      {
+        "id": "n1",
+        "name": "Ghi chú",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -300,
+          -340
+        ],
+        "parameters": {
+          "content": "## SEO 8 – Viết bài tự động bằng Gemini (miễn phí)\n6:00 mỗi sáng (hoặc bấm chạy): lấy nhóm từ khóa ưu tiên cao nhất ở tab **Mapping** có hướng xử lý \"Tạo mới\", gom từ khóa phụ, dàn ý đối thủ (tab DoiThu), link nội bộ (tab TrangHienCo), nhờ Gemini viết bài → thêm vào tab **HangDoi** (trạng thái trong node Cấu hình). 8:00 workflow \"SEO auto post\" gửi bài lên web dạng **nháp**.\nCredential **Gemini API**: Header Auth, Name = `x-goog-api-key`, Value = key từ aistudio.google.com.",
+          "width": 560,
+          "height": 260
+        }
+      },
+      {
+        "id": "n2",
+        "name": "Chạy",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "n3",
+        "name": "Mỗi sáng 6:00",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          -160
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "days",
+                "triggerAtHour": 6
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "n4",
+        "name": "Cấu hình",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          200,
+          0
+        ],
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "g1",
+                "name": "model",
+                "value": "gemini-3.5-flash",
+                "type": "string"
+              },
+              {
+                "id": "g2",
+                "name": "so_bai",
+                "value": 1,
+                "type": "number"
+              },
+              {
+                "id": "g3",
+                "name": "trang_thai_moi",
+                "value": "Sẵn sàng",
+                "type": "string"
+              },
+              {
+                "id": "g4",
+                "name": "chuyen_muc",
+                "value": "huong-dan-su-dung",
+                "type": "string"
+              },
+              {
+                "id": "g5",
+                "name": "pillar_slug",
+                "value": "may-thuy-binh-la-gi-ung-dung-nhu-the-nao-trong-khao-sat-va-xay-dung",
+                "type": "string"
+              },
+              {
+                "id": "g6",
+                "name": "zalo",
+                "value": "0977932348",
+                "type": "string"
+              },
+              {
+                "id": "g7",
+                "name": "zalo_hien_thi",
+                "value": "0977 932 348",
+                "type": "string"
+              },
+              {
+                "id": "g8",
+                "name": "yeu_cau_them",
+                "value": "",
+                "type": "string"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n5",
+        "name": "Đọc Mapping",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          400,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Mapping"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n6",
+        "name": "Đọc Cluster",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          600,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Cluster"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n7",
+        "name": "Đọc DoiThu",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          800,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "DoiThu"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n8",
+        "name": "Đọc Master",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1000,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Master"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n9",
+        "name": "Đọc TrangHienCo",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1200,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "TrangHienCo"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n10",
+        "name": "Đọc HangDoi",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1400,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "HangDoi"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n11",
+        "name": "Danh sách model",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1600,
+          0
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendQuery": true,
+          "queryParameters": {
+            "parameters": [
+              {
+                "name": "pageSize",
+                "value": "1000"
+              }
+            ]
+          },
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          }
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "",
+            "name": "Header Auth account 3"
+          }
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n12",
+        "name": "Chọn model",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1800,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\n// Use the configured model if this key can call it, else the newest Flash model that supports generateContent.\nconst want = String($('Cấu hình').first().json.model || '').replace(/^models\\//, '');\nconst list = ($input.first().json.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace(/^models\\//, ''));\nlet model = list.includes(want) ? want : '';\nif (!model) {\n  const flash = list.filter((n) => /flash/.test(n) && !/lite|image|tts|live|audio|thinking|exp/.test(n));\n  const ver = (n) => parseFloat((n.match(/gemini-(\\d+(?:\\.\\d+)?)/) || [])[1] || '0');\n  flash.sort((a, b) => ver(b) - ver(a) || (/preview/.test(a) ? 1 : 0) - (/preview/.test(b) ? 1 : 0));\n  model = flash[0] || want || 'gemini-flash-latest';\n}\nreturn [{ json: { model, available: list.length } }];"
+        }
+      },
+      {
+        "id": "n13",
+        "name": "Chọn chủ đề & soạn đề bài",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2000,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Pick the next topic and build the writing brief (all facts the model may use come from the Sheet).\nconst cfg = $('Cấu hình').first().json;\nconst model = $('Chọn model').first().json.model;\nconst written = new Set($('Đọc HangDoi').all().map((i) => norm(i.json.focus_keyword)).filter(Boolean));\nconst clusters = {}; for (const i of $('Đọc Cluster').all()) clusters[norm(i.json.nhom)] = i.json;\nconst master = $('Đọc Master').all().map((i) => i.json);\nconst todo = $('Đọc Mapping').all().map((i) => i.json)\n  .filter((m) => s(m.huong_xu_ly) === 'Tạo mới' && !/Đã viết|Bỏ qua/.test(s(m.trang_thai)) && !written.has(norm(m.tu_khoa_chinh)))\n  .sort((a, b) => (+String((clusters[norm(b.nhom)] || {}).kp_cao_nhat || 0).replace(',', '.')) - (+String((clusters[norm(a.nhom)] || {}).kp_cao_nhat || 0).replace(',', '.')))\n  .slice(0, Math.max(1, +cfg.so_bai || 1));\nconst plain = (t) => norm(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');\nconst tok = (t) => new Set(plain(t).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !['may', 'cua', 'cho', 'nao', 'gia', 'the'].includes(w)));\nconst pages = $('Đọc TrangHienCo').all().map((i) => i.json).filter((p) => /san-pham|danh-muc|tin-tuc\\/[^/]+$/.test(s(p.url)) && !/chuyen-muc/.test(s(p.url)));\nconst out = [];\nfor (const m of todo) {\n  const c = clusters[norm(m.nhom)] || {};\n  const kws = s(c.cac_tu_khoa).split(', ').filter(Boolean);\n  const related = master.filter((r) => s(r.nhom) && norm(r.nhom) === norm(m.nhom)).map((r) => r.tu_khoa).slice(0, 12);\n  const comp = $('Đọc DoiThu').all().map((i) => i.json).filter((d) => norm(d.nhom) === norm(m.nhom))\n    .map((d) => '- ' + s(d.url) + ' (' + s(d.so_chu) + ' chữ, ' + s(d.so_h2) + ' mục H2, bảng: ' + s(d.co_bang) + ', FAQ: ' + s(d.co_faq) + '): ' + s(d.cac_h2).slice(0, 500)).join('\\n');\n  const t = tok(m.tu_khoa_chinh + ' ' + kws.join(' '));\n  const links = pages.map((p) => { const pt = tok(s(p.tieu_de) + ' ' + s(p.url)); let n = 0; for (const w of t) if (pt.has(w)) n++; return { p, n }; })\n    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 8)\n    .map((x) => '- ' + s(x.p.url).replace('https://maytracdia.store', '') + ' : ' + s(x.p.tieu_de).replace(/ \\| .*$/, '')\n      + (/san-pham/.test(s(x.p.url)) && s(x.p.meta_description) ? ' — THÔNG SỐ TRÊN WEB: ' + s(x.p.meta_description).replace(/Miễn phí vận chuyển.*$/i, '').slice(0, 220) : ''));\n  const pillar = pages.find((p) => /may-thuy-binh-la-gi/.test(s(p.url)));\n  const prompt = [\n    'Bạn là biên tập viên SEO của website bán thiết bị trắc địa maytracdia.store (Trắc địa Lê Linh, bán toàn quốc, chốt đơn qua Zalo/hotline).',\n    'Viết MỘT bài blog tiếng Việt có dấu, giọng chuyên môn, dễ hiểu cho kỹ sư, thợ trắc địa và nhà thầu.',\n    '',\n    'TỪ KHÓA CHÍNH: ' + m.tu_khoa_chinh,\n    'TỪ KHÓA PHỤ (lồng tự nhiên): ' + [...new Set([...kws, ...related])].filter((k) => norm(k) !== norm(m.tu_khoa_chinh)).join(', '),\n    'INTENT: ' + s(m.intent || c.intent),\n    '',\n    'ĐỐI THỦ ĐANG ĐỨNG TOP (phải sâu và hữu ích hơn họ, không sao chép):',\n    comp || '(chưa có dữ liệu đối thủ)',\n    '',\n    'LIÊN KẾT NỘI BỘ ĐƯỢC PHÉP DÙNG (chỉ dùng các đường dẫn này, dạng tương đối, 3–6 link):',\n    links.join('\\n') || '- /danh-muc/may-thuy-binh : Máy thủy bình',\n    pillar ? '- ' + s(pillar.url).replace('https://maytracdia.store', '') + ' : bài trụ cột, BẮT BUỘC link ở đoạn mở đầu' : '',\n    '',\n    'YÊU CẦU:',\n    '- 1500–2200 chữ. Từ khóa chính xuất hiện trong 100 chữ đầu, trong title và ít nhất 1 thẻ H2.',\n    '- content_html chỉ dùng thẻ p, h2, h3, ul, ol, li, table/thead/tbody/tr/th/td, strong, em, a. KHÔNG dùng h1, không dùng markdown, không style/class.',\n    '- Có ít nhất 1 bảng, 1 danh sách bước hoặc checklist, ví dụ thực tế cụ thể.',\n    '- TUYỆT ĐỐI không bịa số liệu: thông số máy (độ phóng đại, sai số mm/km, chuẩn IP, trọng lượng...) CHỈ được lấy từ mục \"THÔNG SỐ TRÊN WEB\" ở trên; model nào không có thông số thì không nêu số. Không nêu giá bán, thống kê, năm thành lập, thị phần.',\n    '- Ví dụ tính toán được dùng số giả định nhưng phải ghi rõ là \"ví dụ\".',\n    '- Thuật ngữ: viết \"mia\" (KHÔNG viết \"miara\"), \"bọt thủy\", \"góc i\". Chu kỳ hiệu chuẩn viết \"định kỳ\", không ghi số tháng cụ thể.',\n    '- Cam kết của shop CHỈ được nêu: hiệu chuẩn máy trước khi giao, hỗ trợ kỹ thuật và hướng dẫn sử dụng, giao hàng toàn quốc, có cả máy mới và máy đã qua sử dụng. Không thêm cam kết khác (không \"24/7\", không \"kiểm tra trước khi thanh toán\", không \"giấy chứng nhận\", không tên thiết bị phòng lab).',\n    '- Dịch vụ của shop gọi là \"hiệu chuẩn\" (có thể nhắc từ \"kiểm định\" khi khách tìm từ đó). Không cam kết \"chính hãng\", \"CO/CQ\".',\n    '- Kết bài bằng đoạn kêu gọi: <a href=\"https://zalo.me/' + cfg.zalo + '\"><strong>Chat Zalo ' + cfg.zalo_hien_thi + ' để được tư vấn miễn phí</strong></a>.',\n    '- faq: 4–6 câu hỏi người dùng hay hỏi, trả lời 1–3 câu, không lặp lại nguyên văn nội dung bài.',\n    '- meta_title ≤ 60 ký tự, meta_description 130–155 ký tự, có từ khóa chính.',\n    '- slug: không dấu, gạch ngang, ngắn gọn, chứa từ khóa chính.',\n    cfg.yeu_cau_them ? '- YÊU CẦU THÊM CỦA CHỦ SHOP: ' + cfg.yeu_cau_them : '',\n  ].join('\\n');\n  const slugify = (t) => plain(t).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');\n  out.push({ json: { nhom: m.nhom, tu_khoa_chinh: m.tu_khoa_chinh, model, ma_bai: 'AI-' + slugify(m.tu_khoa_chinh).slice(0, 40),\n    body: { contents: [{ role: 'user', parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.7, maxOutputTokens: 16384, responseMimeType: 'application/json',\n        responseSchema: { type: 'OBJECT', required: ['title', 'slug', 'meta_title', 'meta_description', 'excerpt', 'content_html', 'faq', 'tags'],\n          properties: { title: { type: 'STRING' }, slug: { type: 'STRING' }, meta_title: { type: 'STRING' }, meta_description: { type: 'STRING' }, excerpt: { type: 'STRING' }, content_html: { type: 'STRING' },\n            tags: { type: 'ARRAY', items: { type: 'STRING' } },\n            faq: { type: 'ARRAY', items: { type: 'OBJECT', required: ['question', 'answer'], properties: { question: { type: 'STRING' }, answer: { type: 'STRING' } } } } } } } } } });\n}\nreturn out;"
+        }
+      },
+      {
+        "id": "n14",
+        "name": "Gemini viết bài",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2200,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $json.model + ':generateContent' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.body) }}",
+          "options": {
+            "timeout": 295000,
+            "batching": {
+              "batch": {
+                "batchSize": 1,
+                "batchInterval": 15000
+              }
+            }
+          }
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "",
+            "name": "Header Auth account 3"
+          }
+        },
+        "onError": "continueRegularOutput",
+        "retryOnFail": true,
+        "maxTries": 5,
+        "waitBetweenTries": 5000
+      },
+      {
+        "id": "n15",
+        "name": "Dựng bài cho HangDoi",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2400,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Gemini JSON -> HangDoi row (validated by the posting workflow before it goes to the website).\nconst src = $('Chọn chủ đề & soạn đề bài').all();\nconst cfg = $('Cấu hình').first().json;\nconst out = [];\n$input.all().forEach((res, i) => {\n  const b = src[i] ? src[i].json : null; if (!b) return;\n  const r = res.json || {};\n  let a = null, err = '';\n  try {\n    const text = ((((r.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || '').join('');\n    a = JSON.parse(text);\n  } catch (e) { err = 'Không đọc được JSON từ Gemini'; }\n  if (r.error) err = 'Gemini ' + (r.error.code || '') + ': ' + (r.error.message || '').slice(0, 200);\n  if (!a || err) { out.push({ json: { ma_bai: b.ma_bai, trang_thai: 'Lỗi dữ liệu', title: b.tu_khoa_chinh, focus_keyword: b.tu_khoa_chinh, ghi_chu: (err || 'Gemini không trả bài') + ' (model ' + b.model + ')', gui_luc: '' } }); return; }\n  const html = s(a.content_html).replace(/<h1[\\s>][\\s\\S]*?<\\/h1>/gi, '').replace(/<(script|style|iframe)[\\s\\S]*?<\\/\\1>/gi, '');\n  out.push({ json: {\n    ma_bai: b.ma_bai, trang_thai: cfg.trang_thai_moi, title: s(a.title), slug: s(a.slug), focus_keyword: b.tu_khoa_chinh,\n    meta_title: s(a.meta_title), meta_description: s(a.meta_description), excerpt: s(a.excerpt), content_html: html,\n    tags: (a.tags || []).slice(0, 8).join(', '), category_slugs: cfg.chuyen_muc, product_slugs_or_skus: '',\n    pillar_slug: cfg.pillar_slug, faq_json: JSON.stringify((a.faq || []).slice(0, 8)), featured_image_url: '', published_at: '',\n    ghi_chu: 'Viết bằng ' + b.model + ' lúc ' + $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy HH:mm') + '. Cần người đọc lại trước khi Đăng.',\n  } });\n});\nreturn out;"
+        }
+      },
+      {
+        "id": "n16",
+        "name": "Thêm vào HangDoi",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          2600,
+          0
+        ],
+        "parameters": {
+          "operation": "append",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "HangDoi"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "ma_bai",
+                "displayName": "ma_bai",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "trang_thai",
+                "displayName": "trang_thai",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "title",
+                "displayName": "title",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "slug",
+                "displayName": "slug",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "focus_keyword",
+                "displayName": "focus_keyword",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "meta_title",
+                "displayName": "meta_title",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "meta_description",
+                "displayName": "meta_description",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "excerpt",
+                "displayName": "excerpt",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "content_html",
+                "displayName": "content_html",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tags",
+                "displayName": "tags",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "category_slugs",
+                "displayName": "category_slugs",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "product_slugs_or_skus",
+                "displayName": "product_slugs_or_skus",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "pillar_slug",
+                "displayName": "pillar_slug",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "faq_json",
+                "displayName": "faq_json",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "featured_image_url",
+                "displayName": "featured_image_url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "published_at",
+                "displayName": "published_at",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "post_id",
+                "displayName": "post_id",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "state",
+                "displayName": "state",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "preview_url",
+                "displayName": "preview_url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "admin_edit_url",
+                "displayName": "admin_edit_url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "public_url",
+                "displayName": "public_url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "gui_luc",
+                "displayName": "gui_luc",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ghi_chu",
+                "displayName": "ghi_chu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "n17",
+        "name": "Đánh dấu Mapping",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2800,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst rows = $('Dựng bài cho HangDoi').all();\nreturn $('Chọn chủ đề & soạn đề bài').all().filter((i, k) => rows[k] && rows[k].json.trang_thai !== 'Lỗi dữ liệu').map((i) => ({ json: { nhom: i.json.nhom, trang_thai: 'Đã viết' } }));"
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n18",
+        "name": "Cập nhật Mapping",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          3000,
+          0
+        ],
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Mapping"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [
+              "nhom"
+            ],
+            "schema": [
+              {
+                "id": "nhom",
+                "displayName": "nhom",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tu_khoa_chinh",
+                "displayName": "tu_khoa_chinh",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "intent",
+                "displayName": "intent",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "trang_goi_y",
+                "displayName": "trang_goi_y",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "diem_khop",
+                "displayName": "diem_khop",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "huong_xu_ly",
+                "displayName": "huong_xu_ly",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "trang_chot",
+                "displayName": "trang_chot",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ly_do",
+                "displayName": "ly_do",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "trang_thai",
+                "displayName": "trang_thai",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "wh8",
+        "name": "Webhook (localhost)",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          200
+        ],
+        "webhookId": "seo-8",
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "seo-8",
+          "responseMode": "onReceived",
+          "options": {}
+        }
+      },
+      {
+        "id": "sub8",
+        "name": "Gọi từ SEO tổng",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          0,
+          380
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      }
+    ],
+    "connections": {
+      "Chạy": {
+        "main": [
+          [
+            {
+              "node": "Cấu hình",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Cấu hình": {
+        "main": [
+          [
+            {
+              "node": "Đọc Mapping",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc Mapping": {
+        "main": [
+          [
+            {
+              "node": "Đọc Cluster",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc Cluster": {
+        "main": [
+          [
+            {
+              "node": "Đọc DoiThu",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc DoiThu": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc Master": {
+        "main": [
+          [
+            {
+              "node": "Đọc TrangHienCo",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc TrangHienCo": {
+        "main": [
+          [
+            {
+              "node": "Đọc HangDoi",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc HangDoi": {
+        "main": [
+          [
+            {
+              "node": "Danh sách model",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Danh sách model": {
+        "main": [
+          [
+            {
+              "node": "Chọn model",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Chọn model": {
+        "main": [
+          [
+            {
+              "node": "Chọn chủ đề & soạn đề bài",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Chọn chủ đề & soạn đề bài": {
+        "main": [
+          [
+            {
+              "node": "Gemini viết bài",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gemini viết bài": {
+        "main": [
+          [
+            {
+              "node": "Dựng bài cho HangDoi",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Dựng bài cho HangDoi": {
+        "main": [
+          [
+            {
+              "node": "Thêm vào HangDoi",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Thêm vào HangDoi": {
+        "main": [
+          [
+            {
+              "node": "Đánh dấu Mapping",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đánh dấu Mapping": {
+        "main": [
+          [
+            {
+              "node": "Cập nhật Mapping",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Mỗi sáng 6:00": {
+        "main": [
+          [
+            {
+              "node": "Cấu hình",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook (localhost)": {
+        "main": [
+          [
+            {
+              "node": "Cấu hình",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gọi từ SEO tổng": {
+        "main": [
+          [
+            {
+              "node": "Cấu hình",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "active": false,
+    "pinData": {},
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
   }
 ]

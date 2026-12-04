@@ -13,7 +13,7 @@
           -360
         ],
         "parameters": {
-          "content": "## SEO TỔNG – chạy toàn bộ quy trình bằng 1 nút\nBấm **Execute workflow**. Các bước chạy lần lượt:\n1. Đọc trang hiện có trên web → 2. Mở rộng seed (tab Seed = Chạy) → 3. Chấm điểm KP\n4. Lấy SERP Google (tốn tối đa 40 lượt Serper) → chấm lại KP\n5. Gom nhóm & gợi ý trang đích → 6. Phân tích đối thủ theo nhóm\n7. Quét sitemap đối thủ (tab DoiThuWeb = Chạy) → 8. Gửi bài \"Sẵn sàng\" lên web dạng **nháp**\n\nBật/tắt từng bước nặng trong node **Cấu hình** (true/false). Lịch tự động 8:00 đăng bài và 18:00 cập nhật trạng thái vẫn chạy trong workflow \"SEO auto post\".",
+          "content": "## SEO TỔNG – chạy toàn bộ quy trình bằng 1 nút\nBấm **Execute workflow**. Các bước chạy lần lượt:\n1. Đọc trang hiện có trên web → 2. Mở rộng seed (tab Seed = Chạy) → 3. Chấm điểm KP\n4. Lấy SERP Google (tốn tối đa 40 lượt Serper) → chấm lại KP\n5. Gom nhóm & gợi ý trang đích → 6. Phân tích đối thủ theo nhóm\n7. Quét sitemap đối thủ (tab DoiThuWeb = Chạy) → 8. Gemini viết bài vào HangDoi → 9. Gửi bài \"Sẵn sàng\" lên web dạng **nháp**\n\nBật/tắt từng bước nặng trong node **Cấu hình** (true/false). Lịch tự động 8:00 đăng bài và 18:00 cập nhật trạng thái vẫn chạy trong workflow \"SEO auto post\".",
           "width": 640,
           "height": 300
         }
@@ -73,6 +73,12 @@
               {
                 "id": "c3",
                 "name": "quet_sitemap_doi_thu",
+                "value": true,
+                "type": "boolean"
+              },
+              {
+                "id": "c5",
+                "name": "viet_bai_gemini",
                 "value": true,
                 "type": "boolean"
               },
@@ -383,11 +389,69 @@
       },
       {
         "id": "n16",
-        "name": "Đăng bài nháp?",
+        "name": "Viết bài Gemini?",
         "type": "n8n-nodes-base.if",
         "typeVersion": 2,
         "position": [
           2860,
+          80
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "loose"
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "viet_bai_gemini",
+                "leftValue": "={{ $('Cấu hình').first().json.viet_bai_gemini }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ]
+          },
+          "options": {}
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n17",
+        "name": "8. Viết bài bằng Gemini",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": [
+          3080,
+          -40
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "SemGeminiWrite8"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n18",
+        "name": "Đăng bài nháp?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          3300,
           80
         ],
         "parameters": {
@@ -416,12 +480,12 @@
         "executeOnce": true
       },
       {
-        "id": "n17",
-        "name": "8. Gửi bài lên web (nháp)",
+        "id": "n19",
+        "name": "9. Gửi bài lên web (nháp)",
         "type": "n8n-nodes-base.executeWorkflow",
         "typeVersion": 1.2,
         "position": [
-          3080,
+          3520,
           -40
         ],
         "parameters": {
@@ -598,7 +662,7 @@
           ],
           [
             {
-              "node": "Đăng bài nháp?",
+              "node": "Viết bài Gemini?",
               "type": "main",
               "index": 0
             }
@@ -606,6 +670,35 @@
         ]
       },
       "7. Quét sitemap đối thủ": {
+        "main": [
+          [
+            {
+              "node": "Viết bài Gemini?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Viết bài Gemini?": {
+        "main": [
+          [
+            {
+              "node": "8. Viết bài bằng Gemini",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Đăng bài nháp?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "8. Viết bài bằng Gemini": {
         "main": [
           [
             {
@@ -620,7 +713,7 @@
         "main": [
           [
             {
-              "node": "8. Gửi bài lên web (nháp)",
+              "node": "9. Gửi bài lên web (nháp)",
               "type": "main",
               "index": 0
             }
