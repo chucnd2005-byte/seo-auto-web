@@ -1,0 +1,639 @@
+[
+  {
+    "id": "SemMasterAll000",
+    "name": "SEO TỔNG - chạy toàn bộ quy trình",
+    "nodes": [
+      {
+        "id": "n1",
+        "name": "Ghi chú",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -320,
+          -360
+        ],
+        "parameters": {
+          "content": "## SEO TỔNG – chạy toàn bộ quy trình bằng 1 nút\nBấm **Execute workflow**. Các bước chạy lần lượt:\n1. Đọc trang hiện có trên web → 2. Mở rộng seed (tab Seed = Chạy) → 3. Chấm điểm KP\n4. Lấy SERP Google (tốn tối đa 40 lượt Serper) → chấm lại KP\n5. Gom nhóm & gợi ý trang đích → 6. Phân tích đối thủ theo nhóm\n7. Quét sitemap đối thủ (tab DoiThuWeb = Chạy) → 8. Gửi bài \"Sẵn sàng\" lên web dạng **nháp**\n\nBật/tắt từng bước nặng trong node **Cấu hình** (true/false). Lịch tự động 8:00 đăng bài và 18:00 cập nhật trạng thái vẫn chạy trong workflow \"SEO auto post\".",
+          "width": 640,
+          "height": 300
+        }
+      },
+      {
+        "id": "n2",
+        "name": "Chạy",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "n3",
+        "name": "Webhook (localhost)",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          200
+        ],
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "seo-all",
+          "responseMode": "onReceived",
+          "options": {}
+        },
+        "webhookId": "seo-all"
+      },
+      {
+        "id": "n4",
+        "name": "Cấu hình",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          220,
+          80
+        ],
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "c1",
+                "name": "lay_serp",
+                "value": true,
+                "type": "boolean"
+              },
+              {
+                "id": "c2",
+                "name": "phan_tich_doi_thu",
+                "value": true,
+                "type": "boolean"
+              },
+              {
+                "id": "c3",
+                "name": "quet_sitemap_doi_thu",
+                "value": true,
+                "type": "boolean"
+              },
+              {
+                "id": "c4",
+                "name": "dang_bai_nhap",
+                "value": true,
+                "type": "boolean"
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "n5",
+        "name": "1. Trang hiện có",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": [
+          440,
+          80
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "SemSiteInvent05"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n6",
+        "name": "2. Mở rộng seed",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": [
+          660,
+          80
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "SemSeedExpand01"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n7",
+        "name": "3. Chấm điểm KP",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": [
+          880,
+          80
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "SemKpScore0002"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n8",
+        "name": "Lấy SERP?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          1100,
+          80
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "loose"
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "lay_serp",
+                "leftValue": "={{ $('Cấu hình').first().json.lay_serp }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ]
+          },
+          "options": {}
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n9",
+        "name": "4. SERP Google",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": [
+          1320,
+          -40
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "SemSerpFetch003"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n10",
+        "name": "4b. Chấm lại KP",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": [
+          1540,
+          -40
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "SemKpScore0002"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n11",
+        "name": "5. Gom nhóm & phân bổ",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": [
+          1760,
+          80
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "SemClusterMap04"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n12",
+        "name": "Phân tích đối thủ?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          1980,
+          80
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "loose"
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "phan_tich_doi_thu",
+                "leftValue": "={{ $('Cấu hình').first().json.phan_tich_doi_thu }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ]
+          },
+          "options": {}
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n13",
+        "name": "6. Phân tích đối thủ",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": [
+          2200,
+          -40
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "SemCompetitor06"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n14",
+        "name": "Quét sitemap đối thủ?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          2420,
+          80
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "loose"
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "quet_sitemap_doi_thu",
+                "leftValue": "={{ $('Cấu hình').first().json.quet_sitemap_doi_thu }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ]
+          },
+          "options": {}
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n15",
+        "name": "7. Quét sitemap đối thủ",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": [
+          2640,
+          -40
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "SemCompSitemap7"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n16",
+        "name": "Đăng bài nháp?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          2860,
+          80
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "loose"
+            },
+            "combinator": "and",
+            "conditions": [
+              {
+                "id": "dang_bai_nhap",
+                "leftValue": "={{ $('Cấu hình').first().json.dang_bai_nhap }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ]
+          },
+          "options": {}
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n17",
+        "name": "8. Gửi bài lên web (nháp)",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": [
+          3080,
+          -40
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "cGy7p7VHBgIgBeJM"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      }
+    ],
+    "connections": {
+      "Chạy": {
+        "main": [
+          [
+            {
+              "node": "Cấu hình",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook (localhost)": {
+        "main": [
+          [
+            {
+              "node": "Cấu hình",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Cấu hình": {
+        "main": [
+          [
+            {
+              "node": "1. Trang hiện có",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "1. Trang hiện có": {
+        "main": [
+          [
+            {
+              "node": "2. Mở rộng seed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "2. Mở rộng seed": {
+        "main": [
+          [
+            {
+              "node": "3. Chấm điểm KP",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "3. Chấm điểm KP": {
+        "main": [
+          [
+            {
+              "node": "Lấy SERP?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Lấy SERP?": {
+        "main": [
+          [
+            {
+              "node": "4. SERP Google",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "5. Gom nhóm & phân bổ",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "4. SERP Google": {
+        "main": [
+          [
+            {
+              "node": "4b. Chấm lại KP",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "4b. Chấm lại KP": {
+        "main": [
+          [
+            {
+              "node": "5. Gom nhóm & phân bổ",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "5. Gom nhóm & phân bổ": {
+        "main": [
+          [
+            {
+              "node": "Phân tích đối thủ?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Phân tích đối thủ?": {
+        "main": [
+          [
+            {
+              "node": "6. Phân tích đối thủ",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Quét sitemap đối thủ?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "6. Phân tích đối thủ": {
+        "main": [
+          [
+            {
+              "node": "Quét sitemap đối thủ?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Quét sitemap đối thủ?": {
+        "main": [
+          [
+            {
+              "node": "7. Quét sitemap đối thủ",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Đăng bài nháp?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "7. Quét sitemap đối thủ": {
+        "main": [
+          [
+            {
+              "node": "Đăng bài nháp?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đăng bài nháp?": {
+        "main": [
+          [
+            {
+              "node": "8. Gửi bài lên web (nháp)",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          []
+        ]
+      }
+    },
+    "active": false,
+    "pinData": {},
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
+  }
+]

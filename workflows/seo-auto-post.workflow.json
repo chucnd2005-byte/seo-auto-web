@@ -1,0 +1,806 @@
+{
+  "id": "cGy7p7VHBgIgBeJM",
+  "name": "SEO auto post - maytracdia.store",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Đăng bài SEO tự động → maytracdia.store\n1. Claude viết bài vào Google Sheet (tab **HangDoi**), đặt `trang_thai` = **Sẵn sàng**.\n2. 8:00 mỗi sáng: lấy tối đa 2 bài, kiểm tra chuẩn SEO, gửi API → web lưu **bản nháp**.\n3. Sheet được ghi link xem trước + link sửa trong admin. Bạn duyệt rồi bấm **Đăng bài** trong trang quản trị.\n4. 18:00 mỗi ngày: đọc trạng thái bài đã gửi, cập nhật Đã đăng / Đã hẹn giờ.\n\nTrước khi chạy: gắn credential Google và credential **SEO API maytracdia** (Header Auth: `Authorization` = `Bearer <token>`).",
+        "height": 300,
+        "width": 520
+      },
+      "id": "node-1",
+      "name": "Ghi chú",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "node-2",
+      "name": "Mỗi sáng 8:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "node-3",
+      "name": "Chạy thử",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "HangDoi"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "trang_thai",
+              "lookupValue": "Sẵn sàng"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-4",
+      "name": "Lấy bài Sẵn sàng",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        80
+      ],
+      "alwaysOutputData": false,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "maxItems": 2
+      },
+      "id": "node-5",
+      "name": "Tối đa 2 bài/lần",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        464,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Kiểm tra chuẩn SEO và dựng payload cho API /api/posts.\nconst r = $json;\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst list = (v) => s(v).split(/[,;\\n]/).map((x) => x.trim()).filter(Boolean);\nconst strip = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\nconst norm = (t) => t.toLowerCase().normalize('NFC');\n\nconst errors = [];\nconst warnings = [];\nconst title = s(r.title);\nconst content = s(r.content_html);\nconst kw = s(r.focus_keyword);\n\nif (!s(r.ma_bai)) errors.push('Thiếu ma_bai');\nif (!title) errors.push('Thiếu title');\nif (title.length > 255) errors.push('title dài quá 255 ký tự');\nif (!content) errors.push('Thiếu content_html');\nif (!kw) errors.push('Thiếu focus_keyword');\n\nconst metaTitle = s(r.meta_title) || title;\nconst metaDesc = s(r.meta_description);\nif (metaTitle.length > 65) warnings.push('meta_title ' + metaTitle.length + ' ký tự (nên ≤ 60)');\nif (!metaDesc) warnings.push('Thiếu meta_description');\nelse if (metaDesc.length < 120 || metaDesc.length > 160) warnings.push('meta_description ' + metaDesc.length + ' ký tự (nên 120–160)');\nif (metaDesc.length > 500) errors.push('meta_description dài quá 500 ký tự');\n\nif (kw && content) {\n  const k = norm(kw);\n  if (!norm(title).includes(k) && !norm(metaTitle).includes(k)) warnings.push('Từ khóa chính không có trong title/meta_title');\n  const first = norm(strip(content)).split(' ').slice(0, 120).join(' ');\n  if (!first.includes(k)) warnings.push('Từ khóa chính không xuất hiện trong ~120 chữ đầu');\n  const words = strip(content).split(' ').length;\n  if (words < 600) warnings.push('Bài ngắn: ' + words + ' chữ');\n  if ((content.match(/<h2[\\s>]/gi) || []).length < 2) warnings.push('Ít hơn 2 thẻ H2');\n  if (/<h1[\\s>]/i.test(content)) warnings.push('Nội dung có H1 (trang đã có H1 là tiêu đề)');\n  if (!/zalo\\.me\\//i.test(content)) warnings.push('Không có nút/link Zalo trong bài');\n  if (!/href=\"(https?:\\/\\/(www\\.)?maytracdia\\.store)?\\/(san-pham|danh-muc|tin-tuc)\\//i.test(content)) warnings.push('Không có liên kết nội bộ');\n  if (/<img(?![^>]*\\balt=)[^>]*>/i.test(content)) warnings.push('Có ảnh thiếu alt');\n}\n\n// FAQ: JSON [{\"question\",\"answer\"}] hoặc mỗi dòng \"Câu hỏi | Trả lời\".\nlet faq = [];\nconst faqRaw = s(r.faq_json);\nif (faqRaw) {\n  try {\n    faq = faqRaw.startsWith('[')\n      ? JSON.parse(faqRaw)\n      : faqRaw.split('\\n').filter((l) => l.includes('|')).map((l) => {\n          const i = l.indexOf('|');\n          return { question: l.slice(0, i).trim(), answer: l.slice(i + 1).trim() };\n        });\n    faq = faq.filter((f) => f && f.question && f.answer).slice(0, 30);\n  } catch (e) {\n    errors.push('faq_json không đúng định dạng JSON');\n  }\n}\n\nlet publishedAt = s(r.published_at);\nif (publishedAt && isNaN(Date.parse(publishedAt.replace(' ', 'T')))) {\n  warnings.push('published_at không hợp lệ, đã bỏ qua');\n  publishedAt = '';\n}\n\nconst payload = { title, content, focus_keyword: kw, meta_title: metaTitle };\nconst opt = {\n  slug: s(r.slug), excerpt: s(r.excerpt), meta_description: metaDesc,\n  pillar_slug: s(r.pillar_slug), featured_image_url: s(r.featured_image_url), published_at: publishedAt,\n};\nfor (const [k, v] of Object.entries(opt)) if (v) payload[k] = v;\nconst tags = list(r.tags).slice(0, 20);\nconst cats = list(r.category_slugs);\nconst prods = list(r.product_slugs_or_skus);\nif (tags.length) payload.tags = tags;\nif (cats.length) payload.category_slugs = cats;\nif (prods.length) payload.product_slugs_or_skus = prods;\nif (faq.length) payload.faq = faq;\n\nreturn { json: { ma_bai: s(r.ma_bai), ok: errors.length === 0, errors, seo_warnings: warnings, payload } };"
+      },
+      "id": "node-6",
+      "name": "Kiểm tra chuẩn SEO",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "ok-check",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-7",
+      "name": "Dữ liệu hợp lệ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        896,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://maytracdia.store/api/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-8",
+      "name": "Gửi bài lên web (nháp)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Ghi kết quả gọi API về dòng tương ứng trong Sheet.\nconst src = $('Kiểm tra chuẩn SEO').item.json;\nconst now = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy HH:mm');\nconst notes = [...src.seo_warnings];\nconst row = { ma_bai: src.ma_bai, gui_luc: now };\n\nif (!src.ok) {\n  row.trang_thai = 'Lỗi dữ liệu';\n  row.ghi_chu = [...src.errors, ...notes].join(' · ');\n  return { json: row };\n}\n\nconst code = $json.statusCode;\nconst body = $json.body || {};\nif (code === 201) {\n  row.trang_thai = 'Đã gửi nháp';\n  row.post_id = body.id;\n  row.state = body.state;\n  row.preview_url = body.preview_url;\n  row.admin_edit_url = body.admin_edit_url;\n  notes.push(...(body.warnings || []).map((w) => 'API: ' + w));\n} else if (code === 409) {\n  row.trang_thai = 'Trùng slug';\n  row.post_id = body.id;\n  notes.unshift('Đã có bài slug \"' + body.slug + '\" trên web, không ghi đè');\n} else if (code === 429) {\n  row.trang_thai = 'Sẵn sàng';\n  notes.unshift('API báo gửi quá nhanh (429), sẽ thử lại lần chạy sau');\n} else {\n  row.trang_thai = 'Lỗi API';\n  const errs = body.errors ? Object.values(body.errors).flat().join('; ') : '';\n  notes.unshift('HTTP ' + code + ': ' + (body.message || '') + (errs ? ' – ' + errs : ''));\n}\nrow.ghi_chu = notes.join(' · ');\nreturn { json: row };"
+      },
+      "id": "node-9",
+      "name": "Dựng kết quả",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "HangDoi"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "ma_bai"
+          ],
+          "schema": [
+            {
+              "id": "ma_bai",
+              "displayName": "ma_bai",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "trang_thai",
+              "displayName": "trang_thai",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "slug",
+              "displayName": "slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "focus_keyword",
+              "displayName": "focus_keyword",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "meta_title",
+              "displayName": "meta_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "meta_description",
+              "displayName": "meta_description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "excerpt",
+              "displayName": "excerpt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "content_html",
+              "displayName": "content_html",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "tags",
+              "displayName": "tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "category_slugs",
+              "displayName": "category_slugs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "product_slugs_or_skus",
+              "displayName": "product_slugs_or_skus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "pillar_slug",
+              "displayName": "pillar_slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "faq_json",
+              "displayName": "faq_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "featured_image_url",
+              "displayName": "featured_image_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "published_at",
+              "displayName": "published_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "post_id",
+              "displayName": "post_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "preview_url",
+              "displayName": "preview_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "admin_edit_url",
+              "displayName": "admin_edit_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "public_url",
+              "displayName": "public_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "gui_luc",
+              "displayName": "gui_luc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ghi_chu",
+              "displayName": "ghi_chu",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "node-10",
+      "name": "Ghi kết quả vào Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 18
+            }
+          ]
+        }
+      },
+      "id": "node-11",
+      "name": "Mỗi chiều 18:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "HangDoi"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "trang_thai",
+              "lookupValue": "Đã gửi nháp"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-12",
+      "name": "Lấy bài đã gửi nháp",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        464
+      ],
+      "alwaysOutputData": false,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://maytracdia.store/api/posts/{{ $json.post_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "node-13",
+      "name": "Đọc trạng thái bài",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        464,
+        464
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Cập nhật trạng thái bài đã gửi (draft/scheduled/published/trashed).\nconst src = $('Lấy bài đã gửi nháp').item.json;\nconst code = $json.statusCode;\nconst b = $json.body || {};\nconst row = { ma_bai: src.ma_bai };\nif (code !== 200) {\n  row.ghi_chu = (src.ghi_chu ? src.ghi_chu + ' · ' : '') + 'Không đọc được trạng thái (HTTP ' + code + ')';\n  return { json: row };\n}\nrow.state = b.state;\nrow.public_url = b.public_url || '';\nif (b.state === 'published') row.trang_thai = 'Đã đăng';\nelse if (b.state === 'scheduled') row.trang_thai = 'Đã hẹn giờ';\nelse if (b.state === 'trashed') row.trang_thai = 'Đã xóa trên web';\nreturn { json: row };"
+      },
+      "id": "node-14",
+      "name": "Dựng trạng thái",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "HangDoi"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "ma_bai"
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-15",
+      "name": "Cập nhật trạng thái vào Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        464
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "subPost",
+      "name": "Gọi từ SEO tổng",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    }
+  ],
+  "connections": {
+    "Mỗi sáng 8:00": {
+      "main": [
+        [
+          {
+            "node": "Lấy bài Sẵn sàng",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chạy thử": {
+      "main": [
+        [
+          {
+            "node": "Lấy bài Sẵn sàng",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lấy bài Sẵn sàng": {
+      "main": [
+        [
+          {
+            "node": "Tối đa 2 bài/lần",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tối đa 2 bài/lần": {
+      "main": [
+        [
+          {
+            "node": "Kiểm tra chuẩn SEO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kiểm tra chuẩn SEO": {
+      "main": [
+        [
+          {
+            "node": "Dữ liệu hợp lệ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dữ liệu hợp lệ?": {
+      "main": [
+        [
+          {
+            "node": "Gửi bài lên web (nháp)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dựng kết quả",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gửi bài lên web (nháp)": {
+      "main": [
+        [
+          {
+            "node": "Dựng kết quả",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dựng kết quả": {
+      "main": [
+        [
+          {
+            "node": "Ghi kết quả vào Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mỗi chiều 18:00": {
+      "main": [
+        [
+          {
+            "node": "Lấy bài đã gửi nháp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lấy bài đã gửi nháp": {
+      "main": [
+        [
+          {
+            "node": "Đọc trạng thái bài",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đọc trạng thái bài": {
+      "main": [
+        [
+          {
+            "node": "Dựng trạng thái",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dựng trạng thái": {
+      "main": [
+        [
+          {
+            "node": "Cập nhật trạng thái vào Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gọi từ SEO tổng": {
+      "main": [
+        [
+          {
+            "node": "Lấy bài Sẵn sàng",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "active": false
+}

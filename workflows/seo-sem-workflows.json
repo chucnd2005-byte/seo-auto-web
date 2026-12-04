@@ -1,0 +1,4536 @@
+[
+  {
+    "id": "SemSeedExpand01",
+    "name": "SEO 1 - Mở rộng seed (Google gợi ý)",
+    "nodes": [
+      {
+        "id": "n1",
+        "name": "Ghi chú",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -300,
+          -280
+        ],
+        "parameters": {
+          "content": "## SEO 1 – Mở rộng seed (bước 7a)\nLấy tối đa 8 seed có trang_thai = **Chạy** ở tab Seed, hỏi Google gợi ý tìm kiếm (seed + a…y + từ bổ nghĩa), lọc đúng chủ đề, bỏ trùng, thêm vào tab **Master** (nguồn \"Google gợi ý\"). Seed đã chạy được đánh dấu \"Đã chạy\". Chạy lại để làm tiếp các seed còn lại.",
+          "width": 460,
+          "height": 220
+        }
+      },
+      {
+        "id": "n2",
+        "name": "Chạy",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "n3",
+        "name": "Đọc Master",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          200,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Master"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n4",
+        "name": "Đọc Seed cần chạy",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          400,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Seed"
+          },
+          "filtersUI": {
+            "values": [
+              {
+                "lookupColumn": "trang_thai",
+                "lookupValue": "Chạy"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n5",
+        "name": "Tối đa 8 seed",
+        "type": "n8n-nodes-base.limit",
+        "typeVersion": 1,
+        "position": [
+          600,
+          0
+        ],
+        "parameters": {
+          "maxItems": 8
+        }
+      },
+      {
+        "id": "n6",
+        "name": "Tạo truy vấn gợi ý",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          800,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Seeds -> Google Autocomplete queries (seed, seed + letter, seed + modifier).\nconst LETTERS = 'a b c d đ e g h i k l m n o p q r s t u v x y'.split(' ');\nconst MODS = ['giá', 'mua', 'cũ', 'loại nào tốt', 'là gì', 'cách', 'so sánh', 'cho thuê', 'sửa', 'hiệu chuẩn'];\nconst out = [];\n// Also expand the product line head term once (e.g. \"máy thủy bình\") if it is not in Master yet.\nconst inMaster = new Set($('Đọc Master').all().map((i) => norm(i.json.tu_khoa)));\nconst heads = [...new Set($input.all().map((i) => norm(i.json.dong_sp)).filter((d) => d && !inMaster.has(d)))];\nconst list = [...heads.map((h) => ({ json: { ma_seed: 'DONG_SP', dong_sp: h, seed: h } })), ...$input.all()];\nfor (const it of list) {\n  const r = it.json;\n  const seed = norm(r.seed);\n  if (!seed) continue;\n  const qs = new Set([seed]);\n  if (seed.split(' ').length <= 6) {\n    for (const l of LETTERS) qs.add(seed + ' ' + l);\n    for (const m of MODS) if (!seed.includes(m)) qs.add(seed + ' ' + m);\n  }\n  for (const q of qs) out.push({ json: { ma_seed: s(r.ma_seed), dong_sp: s(r.dong_sp), seed, q } });\n}\nreturn out;"
+        }
+      },
+      {
+        "id": "n7",
+        "name": "Google gợi ý",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1000,
+          0
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://suggestqueries.google.com/complete/search",
+          "sendQuery": true,
+          "queryParameters": {
+            "parameters": [
+              {
+                "name": "client",
+                "value": "firefox"
+              },
+              {
+                "name": "hl",
+                "value": "vi"
+              },
+              {
+                "name": "gl",
+                "value": "vn"
+              },
+              {
+                "name": "q",
+                "value": "={{ $json.q }}"
+              }
+            ]
+          },
+          "options": {
+            "batching": {
+              "batch": {
+                "batchSize": 5,
+                "batchInterval": 1000
+              }
+            },
+            "response": {
+              "response": {
+                "responseFormat": "text",
+                "neverError": true
+              }
+            },
+            "timeout": 20000
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "n8",
+        "name": "Gom gợi ý",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1200,
+          -80
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Parse suggestions, keep those on-topic, drop ones already in Master.\nconst queries = $('Tạo truy vấn gợi ý').all();\nconst responses = $input.all();\nconst existing = new Set($('Đọc Master').all().map((i) => norm(i.json.tu_khoa)).filter(Boolean));\nconst core = (dongSp) => {\n  const d = norm(dongSp).replace(/^(máy|dịch vụ)\\s+/, '');\n  const words = d.split(/[\\s/]+/).filter((w) => w.length > 1);\n  return words.slice(0, 2).join(' ');\n};\nconst seen = new Set();\nconst rows = [];\nconst add = (kw, q) => {\n  const k = norm(kw).replace(/^[^p{L}p{N}]+/u, '');\n  if (!k || k.length > 80 || existing.has(k) || seen.has(k)) return;\n  const c = core(q.dong_sp);\n  const plain = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');\n  if (c && !plain(k).includes(plain(c)) && !plain(k).includes(plain(q.seed))) return;\n  seen.add(k);\n  rows.push({ json: { tu_khoa: k, ma_seed: q.ma_seed, dong_sp: q.dong_sp, nguon: 'Google gợi ý', intent: guessIntent(k), ngay_them: today } });\n};\nresponses.forEach((res, i) => {\n  const q = queries[i] ? queries[i].json : null;\n  if (!q) return;\n  add(q.seed, q);\n  let data = res.json.data;\n  try { data = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) { return; }\n  if (Array.isArray(data) && Array.isArray(data[1])) data[1].forEach((kw) => add(kw, q));\n});\nreturn rows;"
+        }
+      },
+      {
+        "id": "n9",
+        "name": "Thêm vào Master",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1400,
+          -80
+        ],
+        "parameters": {
+          "operation": "append",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Master"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "tu_khoa",
+                "displayName": "tu_khoa",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ma_seed",
+                "displayName": "ma_seed",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "dong_sp",
+                "displayName": "dong_sp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "nguon",
+                "displayName": "nguon",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "intent",
+                "displayName": "intent",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "volume",
+                "displayName": "volume",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tp",
+                "displayName": "tp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "kd",
+                "displayName": "kd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "cong_cu_kd",
+                "displayName": "cong_cu_kd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "rd",
+                "displayName": "rd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "muc_tieu",
+                "displayName": "muc_tieu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "bv",
+                "displayName": "bv",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "vung",
+                "displayName": "vung",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "kp",
+                "displayName": "kp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "uu_tien",
+                "displayName": "uu_tien",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "loc",
+                "displayName": "loc",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ghi_chu",
+                "displayName": "ghi_chu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_lay_so",
+                "displayName": "ngay_lay_so",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "nhom",
+                "displayName": "nhom",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_them",
+                "displayName": "ngay_them",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "n10",
+        "name": "Trạng thái seed",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1600,
+          80
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// One status row per seed processed.\nconst counts = {};\nfor (const r of $('Gom gợi ý').all()) counts[r.json.ma_seed] = (counts[r.json.ma_seed] || 0) + 1;\nconst done = new Set($('Tạo truy vấn gợi ý').all().map((i) => i.json.ma_seed));\nreturn [...done].filter((m) => m !== 'DONG_SP').map((m) => ({ json: { ma_seed: m, trang_thai: 'Đã chạy', so_goi_y: counts[m] || 0, ngay_chay: today } }));"
+        }
+      },
+      {
+        "id": "n11",
+        "name": "Cập nhật Seed",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1800,
+          80
+        ],
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Seed"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [
+              "ma_seed"
+            ],
+            "schema": [
+              {
+                "id": "ma_seed",
+                "displayName": "ma_seed",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "dong_sp",
+                "displayName": "dong_sp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "insight",
+                "displayName": "insight",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "giai_doan",
+                "displayName": "giai_doan",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "intent",
+                "displayName": "intent",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "seed",
+                "displayName": "seed",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "trang_thai",
+                "displayName": "trang_thai",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "so_goi_y",
+                "displayName": "so_goi_y",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_chay",
+                "displayName": "ngay_chay",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "wh1",
+        "name": "Webhook (localhost)",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          200
+        ],
+        "webhookId": "seo-1",
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "seo-1",
+          "responseMode": "onReceived",
+          "options": {}
+        }
+      },
+      {
+        "id": "sub1",
+        "name": "Gọi từ SEO tổng",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          0,
+          380
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      }
+    ],
+    "connections": {
+      "Chạy": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc Master": {
+        "main": [
+          [
+            {
+              "node": "Đọc Seed cần chạy",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc Seed cần chạy": {
+        "main": [
+          [
+            {
+              "node": "Tối đa 8 seed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Tối đa 8 seed": {
+        "main": [
+          [
+            {
+              "node": "Tạo truy vấn gợi ý",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Tạo truy vấn gợi ý": {
+        "main": [
+          [
+            {
+              "node": "Google gợi ý",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google gợi ý": {
+        "main": [
+          [
+            {
+              "node": "Gom gợi ý",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gom gợi ý": {
+        "main": [
+          [
+            {
+              "node": "Thêm vào Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Thêm vào Master": {
+        "main": [
+          [
+            {
+              "node": "Trạng thái seed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Trạng thái seed": {
+        "main": [
+          [
+            {
+              "node": "Cập nhật Seed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook (localhost)": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gọi từ SEO tổng": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "active": false,
+    "pinData": {},
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
+  },
+  {
+    "id": "SemKpScore0002",
+    "name": "SEO 2 - Gộp Keyword Planner + chấm điểm KP",
+    "nodes": [
+      {
+        "id": "n1",
+        "name": "Ghi chú",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -300,
+          -280
+        ],
+        "parameters": {
+          "content": "## SEO 2 – Gộp Keyword Planner + chấm điểm KP (bước 7b–7c)\n1. Xuất CSV từ Keyword Planner, dán cột Keyword vào **KP_Import!A** và Avg. monthly searches vào **KP_Import!B** (từ dòng 3).\n2. Bấm chạy: volume được gộp vào **Master** (từ khóa mới được thêm), tính TP, RD, BV, KP và mức ưu tiên theo **ThamSo**.\nKP chỉ có khi đã có RD (từ SEO 3 – SERP, hoặc tự nhập cột kd + cong_cu_kd).",
+          "width": 460,
+          "height": 220
+        }
+      },
+      {
+        "id": "n2",
+        "name": "Chạy",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "n3",
+        "name": "Đọc Master",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          200,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Master"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n4",
+        "name": "Đọc KP_Import",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          400,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "KP_Import"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n5",
+        "name": "Đọc ThamSo",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          600,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "ThamSo"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n6",
+        "name": "Chấm điểm KP",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          800,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Merge Keyword Planner volumes, then score TP / RD / BV / KP (template 00_Tham_so).\nconst params = {};\nfor (const i of $('Đọc ThamSo').all()) {\n  const r = i.json; const d = norm(r.dong_sp);\n  if (d) params[d] = { vung: s(r.vung), muc_tieu: s(r.muc_tieu), wV: +String(r.wV).replace(',', '.'), wKD: +String(r.wKD).replace(',', '.'), wI: +String(r.wI).replace(',', '.') };\n}\nconst BV = {\n  'online sales': { Navigational: 2, Informational: 2, Commercial: 2, Transactional: 3 },\n  'offline sales': { Navigational: 2, Informational: 2, Commercial: 2, Transactional: 3 },\n  'leads': { Navigational: 2, Informational: 3, Commercial: 3, Transactional: 1 },\n  'market awareness': { Navigational: 3, Informational: 1, Commercial: 2, Transactional: 1 },\n  'information & entertainment': { Navigational: 1, Informational: 3, Commercial: 1, Transactional: 1 },\n  'persuasion': { Navigational: 1, Informational: 3, Commercial: 2, Transactional: 1 },\n};\nconst parseVol = (v) => {\n  const t = s(v).toLowerCase().replace(/\\s/g, '');\n  if (!t) return null;\n  const k = (x) => { const m = x.match(/^([\\d.,]+)(k|n|m|tr)?$/); if (!m) return NaN; let n = +m[1].replace(/[.,](?=\\d{3}\\b)/g, '').replace(',', '.'); if (m[2] === 'k' || m[2] === 'n') n *= 1000; if (m[2] === 'm' || m[2] === 'tr') n *= 1e6; return n; };\n  const parts = t.split(/[–-]/);\n  const nums = parts.map(k).filter((n) => !isNaN(n));\n  if (!nums.length) return null;\n  return Math.round(nums.length > 1 ? (nums[0] + nums[1]) / 2 : nums[0]);\n};\n// Niche-market TP scale (owner approved 04/12/2026): >=1000 = 3, 300-999 = 2, 100-299 = 1, <100 = 0.\nconst tp = (v) => (v === null || v === '' ? '' : v >= 1000 ? 3 : v >= 300 ? 2 : v >= 100 ? 1 : 0);\nconst rdOf = (kd, tool) => {\n  if (s(kd) === '') return '';\n  const n = +String(kd).replace(',', '.');\n  if (tool === 'Thủ công') return Math.max(0, Math.min(3, Math.round(n)));\n  if (tool === 'Ahrefs') return n <= 10 ? 3 : n <= 30 ? 2 : n <= 70 ? 1 : 0;\n  return n < 30 ? 3 : n < 50 ? 2 : n < 70 ? 1 : 0; // Semrush\n};\nconst kpVol = {};\nconst kpOrder = [];\nfor (const i of $('Đọc KP_Import').all()) {\n  const kw = norm(i.json.tu_khoa); const v = parseVol(i.json.volume);\n  if (!kw || kw.startsWith('(') || v === null) continue;\n  if (!(kw in kpVol)) kpOrder.push(kw);\n  kpVol[kw] = v;\n}\nconst rows = new Map();\nfor (const i of $('Đọc Master').all()) {\n  const r = { ...i.json }; delete r.row_number;\n  const kw = norm(r.tu_khoa); if (!kw) continue;\n  r.tu_khoa = kw; rows.set(kw, r);\n}\nconst defaultDong = (kw) => { for (const d of Object.keys(params)) { const c = d.replace(/^(máy|dịch vụ)\\s+/, '').split(/[\\s/]+/).slice(0, 2).join(' '); if (c && kw.includes(c)) return d; } return ''; };\nfor (const kw of kpOrder) {\n  if (!rows.has(kw)) {\n    const d = defaultDong(kw);\n    rows.set(kw, { tu_khoa: kw, ma_seed: '', dong_sp: d ? Object.keys(params).find((x) => x === d) : '', nguon: 'Keyword Planner', intent: guessIntent(kw), ngay_them: today });\n  }\n}\nconst titleCase = {}; for (const i of $('Đọc ThamSo').all()) titleCase[norm(i.json.dong_sp)] = s(i.json.dong_sp);\nconst out = [];\nfor (const [kw, r] of rows) {\n  if (kw in kpVol) { r.volume = kpVol[kw]; r.ngay_lay_so = today; }\n  const v = s(r.volume) === '' ? null : +r.volume;\n  r.tp = tp(v);\n  r.rd = rdOf(r.kd, s(r.cong_cu_kd));\n  if (!s(r.intent)) r.intent = guessIntent(kw);\n  const p = params[norm(r.dong_sp)];\n  if (p && titleCase[norm(r.dong_sp)]) r.dong_sp = titleCase[norm(r.dong_sp)];\n  r.muc_tieu = p ? p.muc_tieu : '';\n  r.vung = p ? p.vung : '';\n  r.bv = p && BV[norm(p.muc_tieu)] ? BV[norm(p.muc_tieu)][s(r.intent)] || '' : '';\n  if (s(r.loc) === 'Loại') { r.kp = ''; r.uu_tien = 'Loại'; }\n  else if (p && r.tp !== '' && r.rd !== '' && r.bv !== '') {\n    const kp = Math.round((p.wV * r.tp + p.wKD * r.rd + p.wI * r.bv) * 100) / 100;\n    r.kp = kp; r.uu_tien = kp >= 2.4 ? 'Ưu tiên cao' : kp >= 1.5 ? 'Triển khai sau' : 'Chưa ưu tiên';\n  } else {\n    r.kp = '';\n    r.uu_tien = !p ? 'Thiếu dòng SP' : r.tp === '' ? 'Chờ volume' : r.rd === '' ? 'Chờ chấm RD (SERP)' : 'Thiếu intent';\n  }\n  out.push({ json: r });\n}\nreturn out;"
+        }
+      },
+      {
+        "id": "n7",
+        "name": "Ghi Master",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1000,
+          0
+        ],
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Master"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [
+              "tu_khoa"
+            ],
+            "schema": [
+              {
+                "id": "tu_khoa",
+                "displayName": "tu_khoa",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ma_seed",
+                "displayName": "ma_seed",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "dong_sp",
+                "displayName": "dong_sp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "nguon",
+                "displayName": "nguon",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "intent",
+                "displayName": "intent",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "volume",
+                "displayName": "volume",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tp",
+                "displayName": "tp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "kd",
+                "displayName": "kd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "cong_cu_kd",
+                "displayName": "cong_cu_kd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "rd",
+                "displayName": "rd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "muc_tieu",
+                "displayName": "muc_tieu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "bv",
+                "displayName": "bv",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "vung",
+                "displayName": "vung",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "kp",
+                "displayName": "kp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "uu_tien",
+                "displayName": "uu_tien",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "loc",
+                "displayName": "loc",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ghi_chu",
+                "displayName": "ghi_chu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_lay_so",
+                "displayName": "ngay_lay_so",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "nhom",
+                "displayName": "nhom",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_them",
+                "displayName": "ngay_them",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "wh2",
+        "name": "Webhook (localhost)",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          200
+        ],
+        "webhookId": "seo-2",
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "seo-2",
+          "responseMode": "onReceived",
+          "options": {}
+        }
+      },
+      {
+        "id": "sub2",
+        "name": "Gọi từ SEO tổng",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          0,
+          380
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      }
+    ],
+    "connections": {
+      "Chạy": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc Master": {
+        "main": [
+          [
+            {
+              "node": "Đọc KP_Import",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc KP_Import": {
+        "main": [
+          [
+            {
+              "node": "Đọc ThamSo",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc ThamSo": {
+        "main": [
+          [
+            {
+              "node": "Chấm điểm KP",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Chấm điểm KP": {
+        "main": [
+          [
+            {
+              "node": "Ghi Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook (localhost)": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gọi từ SEO tổng": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "active": false,
+    "pinData": {},
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
+  },
+  {
+    "id": "SemSerpFetch003",
+    "name": "SEO 3 - SERP Google + chấm RD (Serper)",
+    "nodes": [
+      {
+        "id": "n1",
+        "name": "Ghi chú",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -300,
+          -300
+        ],
+        "parameters": {
+          "content": "## SEO 3 – Lấy SERP Google & chấm RD (bước 5, 7)\nCần credential **Serper API** (Header Auth: Name = `X-API-KEY`, Value = key từ serper.dev).\nMỗi lần chạy lấy top 10 Google (VN) cho tối đa 40 từ khóa chưa có SERP, ưu tiên volume cao → tab **SERP**. Đồng thời chấm RD thủ công 0–3 và intent theo SERP vào **Master**. Chạy xong thì chạy lại **SEO 2** để có KP. Mỗi từ khóa tốn 1 lượt Serper (gói miễn phí 2.500 lượt).",
+          "width": 480,
+          "height": 240
+        }
+      },
+      {
+        "id": "n2",
+        "name": "Chạy",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "n3",
+        "name": "Đọc Master",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          200,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Master"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n4",
+        "name": "Đọc SERP",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          400,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "SERP"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n5",
+        "name": "Chọn từ khóa",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          600,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Pick up to 40 keywords without SERP data yet, highest volume first (skip \"Loại\").\nconst done = new Set($('Đọc SERP').all().map((i) => norm(i.json.tu_khoa)).filter(Boolean));\nconst list = $('Đọc Master').all().map((i) => i.json)\n  .filter((r) => s(r.tu_khoa) && s(r.loc) !== 'Loại' && !done.has(norm(r.tu_khoa)))\n  .sort((a, b) => (+b.volume || 0) - (+a.volume || 0) || (+b.bv || 0) - (+a.bv || 0))\n  .slice(0, 40);\nreturn list.map((r) => ({ json: { q: norm(r.tu_khoa), gl: 'vn', hl: 'vi', num: 10 } }));"
+        }
+      },
+      {
+        "id": "n6",
+        "name": "Serper",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          800,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://google.serper.dev/search",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json) }}",
+          "options": {
+            "batching": {
+              "batch": {
+                "batchSize": 3,
+                "batchInterval": 1000
+              }
+            },
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            },
+            "timeout": 20000
+          }
+        },
+        "onError": "continueRegularOutput",
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "",
+            "name": "Serper API"
+          }
+        }
+      },
+      {
+        "id": "n7",
+        "name": "Phân tích SERP",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1000,
+          -80
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Flatten organic results; classify page types; score RD (manual 0-3) and SERP intent.\nconst MARKET = /(shopee|lazada|tiki|sendo|chotot|amazon|alibaba|1688|dienmayxanh)\\./;\nconst SOCIAL = /(facebook|youtube|tiktok|zalo|reddit|webtretho|voz|tinhte|quora|pinterest|instagram)\\./;\nconst OWN = 'maytracdia.store';\nconst typeOf = (url, title) => {\n  const u = url.toLowerCase(); const t = norm(title);\n  if (u.includes(OWN)) return 'Trang mình';\n  if (MARKET.test(u)) return 'Sàn TMĐT';\n  if (SOCIAL.test(u)) return 'MXH/Diễn đàn/Video';\n  if (/wikipedia\\.|\\.edu\\.vn|\\.gov\\.vn|thuvienphapluat|luatvietnam/.test(u)) return 'Wiki/Pháp luật/Edu';\n  if (/\\/(san-pham|product|products|sp)\\//.test(u) || /-p\\d+|\\.html?$/.test(u) && /giá|mua|bán/.test(t)) return 'Trang sản phẩm';\n  if (/\\/(danh-muc|category|collections|may-[a-z-]+\\/?$)/.test(u)) return 'Danh mục';\n  if (/\\/(tin-tuc|blog|kien-thuc|news|bai-viet|huong-dan|tu-van)\\//.test(u)) return 'Bài viết';\n  return 'Khác';\n};\nconst rows = [];\nconst master = [];\nconst reqs = $('Chọn từ khóa').all();\n$input.all().forEach((res, i) => {\n  const kw = reqs[i] ? reqs[i].json.q : null;\n  if (!kw) return;\n  const d = res.json || {};\n  const org = Array.isArray(d.organic) ? d.organic.slice(0, 10) : [];\n  if (!org.length) return;\n  const feats = [];\n  if (d.peopleAlsoAsk) feats.push('PAA');\n  if (d.shopping) feats.push('Shopping');\n  if (d.videos) feats.push('Video');\n  if (d.places || d.localResults) feats.push('Map');\n  if (d.ads) feats.push('Ads');\n  const types = [];\n  org.forEach((o, idx) => {\n    const url = s(o.link).replace(/[?&]srsltid=[^&#]*/, '');\n    const domain = ((url.match(/^https?:\\/\\/([^/?#]+)/) || [])[1] || '').replace(/^www\\./, '').toLowerCase();\n    const type = typeOf(url, o.title);\n    types.push(type);\n    rows.push({ json: { tu_khoa: kw, vi_tri: o.position || idx + 1, url, domain, tieu_de: s(o.title), loai_trang: type, serp_features: feats.join(', '), ngay_lay: today } });\n  });\n  // Manual RD (template 00_Tham_so D): weak SERP = easy.\n  const top = types.slice(0, 10);\n  const weak = top.filter((t) => t === 'MXH/Diễn đàn/Video' || t === 'Khác').length;\n  const market = top.filter((t) => t === 'Sàn TMĐT').length;\n  let rd = 2;\n  if (weak >= 4) rd = 3; else if (market >= 4) rd = 0; else if (market >= 2 && weak <= 1) rd = 1;\n  const articles = top.filter((t) => t === 'Bài viết' || t === 'Wiki/Pháp luật/Edu').length;\n  const commerce = top.filter((t) => t === 'Trang sản phẩm' || t === 'Danh mục' || t === 'Sàn TMĐT').length;\n  let intent = guessIntent(kw);\n  if (commerce >= 6 || feats.includes('Shopping')) intent = 'Transactional';\n  else if (articles >= 6) intent = /(so sánh|loại nào|tốt|nên|tiêu chí|chọn)/.test(kw) ? 'Commercial' : 'Informational';\n  const ownPos = org.findIndex((o) => s(o.link).includes(OWN));\n  master.push({ tu_khoa: kw, kd: rd, cong_cu_kd: 'Thủ công', intent, ghi_chu: 'SERP ' + today + ': ' + commerce + ' trang bán, ' + articles + ' bài viết, ' + market + ' sàn' + (ownPos >= 0 ? '; web mình #' + (ownPos + 1) : '') });\n});\nreturn rows;"
+        }
+      },
+      {
+        "id": "n8",
+        "name": "Ghi SERP",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1200,
+          -80
+        ],
+        "parameters": {
+          "operation": "append",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "SERP"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "tu_khoa",
+                "displayName": "tu_khoa",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "vi_tri",
+                "displayName": "vi_tri",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "url",
+                "displayName": "url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "domain",
+                "displayName": "domain",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tieu_de",
+                "displayName": "tieu_de",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "loai_trang",
+                "displayName": "loai_trang",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "serp_features",
+                "displayName": "serp_features",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_lay",
+                "displayName": "ngay_lay",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ghi_chu",
+                "displayName": "ghi_chu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "n9",
+        "name": "Cập nhật RD & intent",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1400,
+          80
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\nconst reqs = $('Chọn từ khóa').all();\nconst out = [];\n$('Serper').all().forEach((res, i) => {\n  const kw = reqs[i] ? reqs[i].json.q : null;\n  const d = res.json || {};\n  if (!kw || !Array.isArray(d.organic) || !d.organic.length) return;\n  const serp = $('Phân tích SERP').all().filter((r) => r.json.tu_khoa === kw).map((r) => r.json);\n  const types = serp.map((r) => r.loai_trang);\n  const weak = types.filter((t) => t === 'MXH/Diễn đàn/Video' || t === 'Khác').length;\n  const market = types.filter((t) => t === 'Sàn TMĐT').length;\n  let rd = 2; if (weak >= 4) rd = 3; else if (market >= 4) rd = 0; else if (market >= 2 && weak <= 1) rd = 1;\n  const articles = types.filter((t) => t === 'Bài viết' || t === 'Wiki/Pháp luật/Edu').length;\n  const commerce = types.filter((t) => t === 'Trang sản phẩm' || t === 'Danh mục' || t === 'Sàn TMĐT').length;\n  let intent = guessIntent(kw);\n  const feats = serp[0] ? serp[0].serp_features : '';\n  if (commerce >= 6 || feats.includes('Shopping')) intent = 'Transactional';\n  else if (articles >= 6) intent = /(so sánh|loại nào|tốt|nên|tiêu chí|chọn)/.test(kw) ? 'Commercial' : 'Informational';\n  const own = serp.find((r) => r.loai_trang === 'Trang mình');\n  out.push({ json: { tu_khoa: kw, kd: rd, cong_cu_kd: 'Thủ công', intent, ghi_chu: 'SERP ' + today + ': ' + commerce + ' trang bán/danh mục, ' + articles + ' bài viết, ' + market + ' sàn' + (own ? '; web mình #' + own.vi_tri : '') } });\n});\nreturn out;"
+        }
+      },
+      {
+        "id": "n10",
+        "name": "Ghi Master",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1600,
+          80
+        ],
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Master"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [
+              "tu_khoa"
+            ],
+            "schema": [
+              {
+                "id": "tu_khoa",
+                "displayName": "tu_khoa",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ma_seed",
+                "displayName": "ma_seed",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "dong_sp",
+                "displayName": "dong_sp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "nguon",
+                "displayName": "nguon",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "intent",
+                "displayName": "intent",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "volume",
+                "displayName": "volume",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tp",
+                "displayName": "tp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "kd",
+                "displayName": "kd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "cong_cu_kd",
+                "displayName": "cong_cu_kd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "rd",
+                "displayName": "rd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "muc_tieu",
+                "displayName": "muc_tieu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "bv",
+                "displayName": "bv",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "vung",
+                "displayName": "vung",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "kp",
+                "displayName": "kp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "uu_tien",
+                "displayName": "uu_tien",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "loc",
+                "displayName": "loc",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ghi_chu",
+                "displayName": "ghi_chu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_lay_so",
+                "displayName": "ngay_lay_so",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "nhom",
+                "displayName": "nhom",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_them",
+                "displayName": "ngay_them",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "wh3",
+        "name": "Webhook (localhost)",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          200
+        ],
+        "webhookId": "seo-3",
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "seo-3",
+          "responseMode": "onReceived",
+          "options": {}
+        }
+      },
+      {
+        "id": "sub3",
+        "name": "Gọi từ SEO tổng",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          0,
+          380
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      }
+    ],
+    "connections": {
+      "Chạy": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc Master": {
+        "main": [
+          [
+            {
+              "node": "Đọc SERP",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc SERP": {
+        "main": [
+          [
+            {
+              "node": "Chọn từ khóa",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Chọn từ khóa": {
+        "main": [
+          [
+            {
+              "node": "Serper",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Serper": {
+        "main": [
+          [
+            {
+              "node": "Phân tích SERP",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Phân tích SERP": {
+        "main": [
+          [
+            {
+              "node": "Ghi SERP",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ghi SERP": {
+        "main": [
+          [
+            {
+              "node": "Cập nhật RD & intent",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Cập nhật RD & intent": {
+        "main": [
+          [
+            {
+              "node": "Ghi Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook (localhost)": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gọi từ SEO tổng": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "active": false,
+    "pinData": {},
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
+  },
+  {
+    "id": "SemClusterMap04",
+    "name": "SEO 4 - Gom nhóm & phân bổ từ khóa",
+    "nodes": [
+      {
+        "id": "n1",
+        "name": "Ghi chú",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -300,
+          -300
+        ],
+        "parameters": {
+          "content": "## SEO 4 – Gom nhóm & phân bổ (bước 8–9)\nGom từ khóa có ≥ 3 URL trùng trong top 10 vào cùng nhóm (tab **Cluster**, ghi lại cột nhom ở **Master**). Sau đó gợi ý trang đích cho mỗi nhóm mới (tab **Mapping**): trang của mình đang lên top, hoặc trang hiện có khớp tiêu đề; không có thì \"Tạo mới\". Chủ shop/Claude điền **trang_chot** và đổi trang_thai = Duyệt.\nChạy **SEO 5** trước để có tab TrangHienCo.",
+          "width": 480,
+          "height": 240
+        }
+      },
+      {
+        "id": "n2",
+        "name": "Chạy",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "n3",
+        "name": "Đọc Master",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          200,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Master"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n4",
+        "name": "Đọc SERP",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          400,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "SERP"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n5",
+        "name": "Đọc TrangHienCo",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          600,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "TrangHienCo"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n6",
+        "name": "Đọc Mapping",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          800,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Mapping"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n7",
+        "name": "Gom nhóm theo SERP",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1000,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// SERP-overlap clustering: two keywords share >= 3 of their top-10 URLs -> same group (union-find).\nconst MIN_SHARED = 3;\nconst serp = {};\nfor (const i of $('Đọc SERP').all()) {\n  const kw = norm(i.json.tu_khoa); const u = s(i.json.url).replace(/[?#].*$/, '').replace(/\\/$/, '');\n  if (!kw || !u) continue;\n  (serp[kw] = serp[kw] || new Set()).add(u);\n}\nconst master = {};\nfor (const i of $('Đọc Master').all()) { const k = norm(i.json.tu_khoa); if (k) master[k] = i.json; }\nconst kws = Object.keys(serp).filter((k) => !master[k] || s(master[k].loc) !== 'Loại');\nconst parent = {}; kws.forEach((k) => (parent[k] = k));\nconst find = (k) => (parent[k] === k ? k : (parent[k] = find(parent[k])));\nconst shared = {};\nfor (let a = 0; a < kws.length; a++) for (let b = a + 1; b < kws.length; b++) {\n  let n = 0; for (const u of serp[kws[a]]) if (serp[kws[b]].has(u)) n++;\n  if (n >= MIN_SHARED) { parent[find(kws[a])] = find(kws[b]); shared[kws[a]] = Math.max(shared[kws[a]] || 0, n); shared[kws[b]] = Math.max(shared[kws[b]] || 0, n); }\n}\nconst groups = {};\nfor (const k of kws) (groups[find(k)] = groups[find(k)] || []).push(k);\nconst vol = (k) => +(master[k] && master[k].volume) || 0;\nconst kp = (k) => +(master[k] && master[k].kp) || 0;\nconst clusters = []; const masterUpd = [];\nfor (const members of Object.values(groups)) {\n  members.sort((a, b) => vol(b) - vol(a) || kp(b) - kp(a));\n  const main = members[0];\n  const intents = {}; members.forEach((k) => { const it = s(master[k] && master[k].intent) || guessIntent(k); intents[it] = (intents[it] || 0) + 1; });\n  const intent = Object.entries(intents).sort((a, b) => b[1] - a[1])[0][0];\n  clusters.push({ nhom: main, tu_khoa_chinh: main, cac_tu_khoa: members.join(', '), tong_volume: members.reduce((t, k) => t + vol(k), 0), kp_cao_nhat: Math.max(...members.map(kp)) || '', intent, so_url_trung: members.length > 1 ? Math.max(...members.map((k) => shared[k] || 0)) : 0, ghi_chu: members.length === 1 ? 'Đứng riêng (SERP không trùng từ khóa nào)' : '' });\n  members.forEach((k) => masterUpd.push({ tu_khoa: k, nhom: main }));\n}\nclusters.sort((a, b) => (+b.kp_cao_nhat || 0) - (+a.kp_cao_nhat || 0) || b.tong_volume - a.tong_volume);\nreturn clusters.map((c) => ({ json: { ...c, _master: undefined } }));"
+        }
+      },
+      {
+        "id": "n8",
+        "name": "Xóa Cluster cũ",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1200,
+          -120
+        ],
+        "parameters": {
+          "operation": "clear",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Cluster"
+          },
+          "clear": "wholeSheet",
+          "keepFirstRow": true
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n9",
+        "name": "Giữ danh sách nhóm",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1400,
+          -120
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "return $('Gom nhóm theo SERP').all().map((i) => ({ json: Object.fromEntries(Object.entries(i.json).filter(([k]) => !k.startsWith('_'))) }));"
+        }
+      },
+      {
+        "id": "n10",
+        "name": "Ghi Cluster",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1600,
+          -120
+        ],
+        "parameters": {
+          "operation": "append",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Cluster"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "nhom",
+                "displayName": "nhom",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tu_khoa_chinh",
+                "displayName": "tu_khoa_chinh",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "cac_tu_khoa",
+                "displayName": "cac_tu_khoa",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tong_volume",
+                "displayName": "tong_volume",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "kp_cao_nhat",
+                "displayName": "kp_cao_nhat",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "intent",
+                "displayName": "intent",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "so_url_trung",
+                "displayName": "so_url_trung",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ghi_chu",
+                "displayName": "ghi_chu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "n11",
+        "name": "Nhóm cho Master",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1200,
+          40
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\nconst out = [];\nfor (const c of $('Gom nhóm theo SERP').all()) for (const k of s(c.json.cac_tu_khoa).split(', ')) if (k) out.push({ json: { tu_khoa: k, nhom: c.json.nhom } });\nreturn out;"
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n12",
+        "name": "Ghi nhóm vào Master",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1400,
+          40
+        ],
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Master"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [
+              "tu_khoa"
+            ],
+            "schema": [
+              {
+                "id": "tu_khoa",
+                "displayName": "tu_khoa",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ma_seed",
+                "displayName": "ma_seed",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "dong_sp",
+                "displayName": "dong_sp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "nguon",
+                "displayName": "nguon",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "intent",
+                "displayName": "intent",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "volume",
+                "displayName": "volume",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tp",
+                "displayName": "tp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "kd",
+                "displayName": "kd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "cong_cu_kd",
+                "displayName": "cong_cu_kd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "rd",
+                "displayName": "rd",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "muc_tieu",
+                "displayName": "muc_tieu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "bv",
+                "displayName": "bv",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "vung",
+                "displayName": "vung",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "kp",
+                "displayName": "kp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "uu_tien",
+                "displayName": "uu_tien",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "loc",
+                "displayName": "loc",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ghi_chu",
+                "displayName": "ghi_chu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_lay_so",
+                "displayName": "ngay_lay_so",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "nhom",
+                "displayName": "nhom",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_them",
+                "displayName": "ngay_them",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "n13",
+        "name": "Gợi ý trang đích",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1200,
+          200
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Suggest a target page per cluster: own URL already ranking in the SERP, else best title match among existing pages.\nconst plain = (t) => norm(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');\nconst tok = (t) => new Set(plain(t).split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !['may', 'la', 'gi', 'va', 'cho', 'cua', 'nhu', 'the', 'nao', 'co'].includes(w)));\nconst pages = $('Đọc TrangHienCo').all().map((i) => i.json).filter((p) => s(p.url));\nconst done = new Set($('Đọc Mapping').all().map((i) => norm(i.json.nhom)).filter(Boolean));\nconst ownInSerp = {};\nfor (const i of $('Đọc SERP').all()) if (s(i.json.loai_trang) === 'Trang mình') { const k = norm(i.json.tu_khoa); if (!(k in ownInSerp) || +i.json.vi_tri < ownInSerp[k].pos) ownInSerp[k] = { url: s(i.json.url), pos: +i.json.vi_tri }; }\nconst out = [];\nfor (const c of $('Gom nhóm theo SERP').all().map((i) => i.json)) {\n  if (done.has(norm(c.nhom))) continue;\n  const members = s(c.cac_tu_khoa).split(', ');\n  const own = members.map((k) => ownInSerp[k]).filter(Boolean).sort((a, b) => a.pos - b.pos)[0];\n  let best = null, bestScore = 0;\n  const ct = tok(members.slice(0, 3).join(' '));\n  const wantArticle = /Informational|Commercial/.test(s(c.intent));\n  const pool = pages.filter((p) => wantArticle ? s(p.loai) === 'Bài viết' && /\\/tin-tuc\\/[^/]+$/.test(s(p.url)) && !/\\/chuyen-muc\\//.test(s(p.url)) : ['Danh mục', 'Sản phẩm', 'Thương hiệu'].includes(s(p.loai)));\n  for (const p of pool) {\n    const pt = tok(s(p.tieu_de) + ' ' + s(p.h1) + ' ' + s(p.url).split('/').pop().replace(/-/g, ' '));\n    let inter = 0; for (const w of ct) if (pt.has(w)) inter++;\n    const sc = ct.size ? inter / ct.size : 0;\n    if (sc > bestScore) { bestScore = sc; best = p; }\n  }\n  let huong = 'Tạo mới', trang = '', diem = '';\n  if (own) { trang = own.url; diem = 'đang top ' + own.pos; huong = own.pos <= 3 ? 'Giữ' : 'Cập nhật'; }\n  else if (best && bestScore >= 0.6) { trang = s(best.url); diem = Math.round(bestScore * 100) + '%'; huong = 'Cập nhật'; }\n  out.push({ json: { nhom: c.nhom, tu_khoa_chinh: c.tu_khoa_chinh, intent: c.intent, trang_goi_y: trang, diem_khop: diem, huong_xu_ly: huong, trang_chot: '', ly_do: '', trang_thai: 'Chờ duyệt' } });\n}\nreturn out;"
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n14",
+        "name": "Ghi Mapping",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1400,
+          200
+        ],
+        "parameters": {
+          "operation": "append",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Mapping"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "nhom",
+                "displayName": "nhom",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tu_khoa_chinh",
+                "displayName": "tu_khoa_chinh",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "intent",
+                "displayName": "intent",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "trang_goi_y",
+                "displayName": "trang_goi_y",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "diem_khop",
+                "displayName": "diem_khop",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "huong_xu_ly",
+                "displayName": "huong_xu_ly",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "trang_chot",
+                "displayName": "trang_chot",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ly_do",
+                "displayName": "ly_do",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "trang_thai",
+                "displayName": "trang_thai",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "wh4",
+        "name": "Webhook (localhost)",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          200
+        ],
+        "webhookId": "seo-4",
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "seo-4",
+          "responseMode": "onReceived",
+          "options": {}
+        }
+      },
+      {
+        "id": "sub4",
+        "name": "Gọi từ SEO tổng",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          0,
+          380
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      }
+    ],
+    "connections": {
+      "Chạy": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc Master": {
+        "main": [
+          [
+            {
+              "node": "Đọc SERP",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc SERP": {
+        "main": [
+          [
+            {
+              "node": "Đọc TrangHienCo",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc TrangHienCo": {
+        "main": [
+          [
+            {
+              "node": "Đọc Mapping",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc Mapping": {
+        "main": [
+          [
+            {
+              "node": "Gom nhóm theo SERP",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gom nhóm theo SERP": {
+        "main": [
+          [
+            {
+              "node": "Xóa Cluster cũ",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Xóa Cluster cũ": {
+        "main": [
+          [
+            {
+              "node": "Giữ danh sách nhóm",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Giữ danh sách nhóm": {
+        "main": [
+          [
+            {
+              "node": "Ghi Cluster",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ghi Cluster": {
+        "main": [
+          [
+            {
+              "node": "Nhóm cho Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Nhóm cho Master": {
+        "main": [
+          [
+            {
+              "node": "Ghi nhóm vào Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ghi nhóm vào Master": {
+        "main": [
+          [
+            {
+              "node": "Gợi ý trang đích",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gợi ý trang đích": {
+        "main": [
+          [
+            {
+              "node": "Ghi Mapping",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook (localhost)": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gọi từ SEO tổng": {
+        "main": [
+          [
+            {
+              "node": "Đọc Master",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "active": false,
+    "pinData": {},
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
+  },
+  {
+    "id": "SemSiteInvent05",
+    "name": "SEO 5 - Trang hiện có trên web (sitemap)",
+    "nodes": [
+      {
+        "id": "n1",
+        "name": "Ghi chú",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -300,
+          -260
+        ],
+        "parameters": {
+          "content": "## SEO 5 – Trang hiện có trên web (bước 9)\nĐọc sitemap.xml của maytracdia.store, tải từng trang, lấy tiêu đề, meta description, H1 → tab **TrangHienCo**. Dùng để phân bổ từ khóa (tránh viết trùng trang đã có). Chạy lại mỗi khi web có thêm nhiều trang/bài mới.",
+          "width": 460,
+          "height": 220
+        }
+      },
+      {
+        "id": "n2",
+        "name": "Chạy",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "n3",
+        "name": "Tải sitemap",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          200,
+          0
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://maytracdia.store/sitemap.xml",
+          "options": {
+            "batching": {
+              "batch": {
+                "batchSize": 1,
+                "batchInterval": 1000
+              }
+            },
+            "response": {
+              "response": {
+                "responseFormat": "text",
+                "neverError": true
+              }
+            },
+            "timeout": 20000
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "n4",
+        "name": "Danh sách URL",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          400,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst xml = String($json.data || '');\nconst urls = [...xml.matchAll(/<loc>\\s*([^<\\s]+)\\s*<\\/loc>/g)].map((m) => m[1]);\nconst lastmod = [...xml.matchAll(/<url>([\\s\\S]*?)<\\/url>/g)].reduce((o, m) => { const l = (m[1].match(/<loc>\\s*([^<\\s]+)/) || [])[1]; const d = (m[1].match(/<lastmod>([^<]+)/) || [])[1]; if (l) o[l] = d || ''; return o; }, {});\nreturn urls.filter((u) => !/\\/(gio-hang|thanh-toan|tai-khoan|quan-tri)/.test(u)).map((u) => ({ json: { url: u, lastmod: lastmod[u] || '' } }));"
+        }
+      },
+      {
+        "id": "n5",
+        "name": "Tải trang",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          600,
+          0
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "={{ $json.url }}",
+          "options": {
+            "batching": {
+              "batch": {
+                "batchSize": 3,
+                "batchInterval": 1000
+              }
+            },
+            "response": {
+              "response": {
+                "responseFormat": "text",
+                "neverError": true
+              }
+            },
+            "timeout": 20000
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "n6",
+        "name": "Lấy tiêu đề, H1",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          800,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst pages = $('Danh sách URL').all();\nconst dec = (t) => String(t || '').replace(/&amp;/g, '&').replace(/&quot;/g, '\"').replace(/&#039;|&#39;/g, \"'\").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim();\nreturn $input.all().map((res, i) => {\n  const p = pages[i] ? pages[i].json : {};\n  const h = String(res.json.data || '');\n  const title = dec((h.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1]);\n  const desc = dec((h.match(/<meta[^>]+name=[\"']description[\"'][^>]+content=[\"']([^\"']*)/i) || h.match(/<meta[^>]+content=[\"']([^\"']*)[\"'][^>]+name=[\"']description/i) || [])[1]);\n  const h1 = dec((h.match(/<h1[^>]*>([\\s\\S]*?)<\\/h1>/i) || [])[1]);\n  const u = String(p.url || '');\n  const loai = /\\/san-pham\\//.test(u) ? 'Sản phẩm' : /\\/danh-muc\\//.test(u) ? 'Danh mục' : /\\/thuong-hieu\\//.test(u) ? 'Thương hiệu' : /\\/tin-tuc\\//.test(u) ? 'Bài viết' : /\\/chinh-sach\\//.test(u) ? 'Chính sách' : 'Khác';\n  return { json: { url: u, loai, tieu_de: title, meta_description: desc, h1, lastmod: p.lastmod || '' } };\n});"
+        }
+      },
+      {
+        "id": "n7",
+        "name": "Ghi TrangHienCo",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1000,
+          0
+        ],
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "TrangHienCo"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [
+              "url"
+            ],
+            "schema": [
+              {
+                "id": "url",
+                "displayName": "url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "loai",
+                "displayName": "loai",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tieu_de",
+                "displayName": "tieu_de",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "meta_description",
+                "displayName": "meta_description",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "h1",
+                "displayName": "h1",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "lastmod",
+                "displayName": "lastmod",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "wh5",
+        "name": "Webhook (localhost)",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          200
+        ],
+        "webhookId": "seo-5",
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "seo-5",
+          "responseMode": "onReceived",
+          "options": {}
+        }
+      },
+      {
+        "id": "sub5",
+        "name": "Gọi từ SEO tổng",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          0,
+          380
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      }
+    ],
+    "connections": {
+      "Chạy": {
+        "main": [
+          [
+            {
+              "node": "Tải sitemap",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Tải sitemap": {
+        "main": [
+          [
+            {
+              "node": "Danh sách URL",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Danh sách URL": {
+        "main": [
+          [
+            {
+              "node": "Tải trang",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Tải trang": {
+        "main": [
+          [
+            {
+              "node": "Lấy tiêu đề, H1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Lấy tiêu đề, H1": {
+        "main": [
+          [
+            {
+              "node": "Ghi TrangHienCo",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook (localhost)": {
+        "main": [
+          [
+            {
+              "node": "Tải sitemap",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gọi từ SEO tổng": {
+        "main": [
+          [
+            {
+              "node": "Tải sitemap",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "active": false,
+    "pinData": {},
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
+  },
+  {
+    "id": "SemCompetitor06",
+    "name": "SEO 6 - Phân tích nội dung đối thủ",
+    "nodes": [
+      {
+        "id": "n1",
+        "name": "Ghi chú",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -300,
+          -260
+        ],
+        "parameters": {
+          "content": "## SEO 6 – Phân tích đối thủ (bước 9b)\nVới tối đa 4 nhóm KP cao nhất chưa phân tích: lấy top 5 đối thủ (bỏ web mình, sàn, MXH) từ tab SERP, tải trang, đo số chữ, các H2, có bảng/FAQ/video/giá không → tab **DoiThu**. Cột **lam_tot_hon** để Claude điền sau khi đọc (Claude Pro, miễn phí).\nCần chạy SEO 3 và SEO 4 trước.",
+          "width": 460,
+          "height": 220
+        }
+      },
+      {
+        "id": "n2",
+        "name": "Chạy",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "n3",
+        "name": "Đọc Cluster",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          200,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "Cluster"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n4",
+        "name": "Đọc SERP",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          400,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "SERP"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n5",
+        "name": "Đọc DoiThu",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          600,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "DoiThu"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n6",
+        "name": "Chọn trang đối thủ",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          800,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Top 5 competitor URLs (not own site, not marketplaces/social) for approved/high-priority clusters not analysed yet.\nconst done = new Set($('Đọc DoiThu').all().map((i) => norm(i.json.nhom)).filter(Boolean));\nconst clusters = $('Đọc Cluster').all().map((i) => i.json).filter((c) => s(c.nhom) && !done.has(norm(c.nhom)))\n  .sort((a, b) => (+b.kp_cao_nhat || 0) - (+a.kp_cao_nhat || 0) || (+b.tong_volume || 0) - (+a.tong_volume || 0)).slice(0, 4);\nconst serp = $('Đọc SERP').all().map((i) => i.json);\nconst out = [];\nfor (const c of clusters) {\n  const rows = serp.filter((r) => norm(r.tu_khoa) === norm(c.tu_khoa_chinh) && !['Trang mình', 'Sàn TMĐT', 'MXH/Diễn đàn/Video'].includes(s(r.loai_trang)))\n    .sort((a, b) => +a.vi_tri - +b.vi_tri).slice(0, 5);\n  for (const r of rows) out.push({ json: { nhom: c.nhom, tu_khoa_chinh: c.tu_khoa_chinh, vi_tri: r.vi_tri, url: r.url } });\n}\nreturn out;"
+        }
+      },
+      {
+        "id": "n7",
+        "name": "Tải trang đối thủ",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1000,
+          0
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "={{ $json.url }}",
+          "options": {
+            "batching": {
+              "batch": {
+                "batchSize": 2,
+                "batchInterval": 1000
+              }
+            },
+            "response": {
+              "response": {
+                "responseFormat": "text",
+                "neverError": true
+              }
+            },
+            "timeout": 20000
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "n8",
+        "name": "Đo nội dung",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1200,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\n// Content audit of each competitor page: length, headings, tables, FAQ, video, price.\nconst src = $('Chọn trang đối thủ').all();\nreturn $input.all().map((res, i) => {\n  const p = src[i] ? src[i].json : {};\n  let h = String(res.json.data || '');\n  h = h.replace(/<script[\\s\\S]*?<\\/script>|<style[\\s\\S]*?<\\/style>|<noscript[\\s\\S]*?<\\/noscript>/gi, ' ');\n  const body = (h.match(/<article[\\s\\S]*?<\\/article>/i) || h.match(/<main[\\s\\S]*?<\\/main>/i) || [h])[0];\n  const txt = body.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\\s+/g, ' ').trim();\n  const ENT = { nbsp: ' ', amp: '&', quot: '\"', lt: '<', gt: '>', aacute: 'á', agrave: 'à', acirc: 'â', atilde: 'ã', eacute: 'é', egrave: 'è', ecirc: 'ê', iacute: 'í', igrave: 'ì', oacute: 'ó', ograve: 'ò', ocirc: 'ô', otilde: 'õ', uacute: 'ú', ugrave: 'ù', yacute: 'ý', Aacute: 'Á', Agrave: 'À', Acirc: 'Â', Eacute: 'É', Ecirc: 'Ê', Oacute: 'Ó', Ocirc: 'Ô', Uacute: 'Ú' };\n  const dec = (t) => t.replace(/&#(\\d+);/g, (m, c) => String.fromCharCode(+c)).replace(/&#x([0-9a-f]+);/gi, (m, c) => String.fromCharCode(parseInt(c, 16))).replace(/&([a-zA-Z]+);/g, (m, k) => (k in ENT ? ENT[k] : m));\n  const h2 = [...body.matchAll(/<h2[^>]*>([\\s\\S]*?)<\\/h2>/gi)].map((m) => dec(m[1].replace(/<[^>]+>/g, '')).replace(/\\s+/g, ' ').trim()).filter(Boolean);\n  return { json: {\n    nhom: p.nhom, tu_khoa_chinh: p.tu_khoa_chinh, vi_tri: p.vi_tri, url: p.url,\n    so_chu: txt ? txt.split(' ').length : 0, so_h2: h2.length, cac_h2: h2.slice(0, 15).join(' | ').slice(0, 1500),\n    co_bang: /<table/i.test(body) ? 'Có' : 'Không',\n    co_faq: /FAQPage|câu hỏi thường gặp|hỏi đáp|faq/i.test(h) ? 'Có' : 'Không',\n    co_video: /youtube\\.com\\/embed|<video|youtu\\.be/i.test(body) ? 'Có' : 'Không',\n    co_gia: /\\d[\\d.,]{2,}\\s?(₫|đ|vnđ|vnd)/i.test(txt) ? 'Có' : 'Không',\n    lam_tot_hon: '',\n  } };\n});"
+        }
+      },
+      {
+        "id": "n9",
+        "name": "Ghi DoiThu",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1400,
+          0
+        ],
+        "parameters": {
+          "operation": "append",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "DoiThu"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "nhom",
+                "displayName": "nhom",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tu_khoa_chinh",
+                "displayName": "tu_khoa_chinh",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "vi_tri",
+                "displayName": "vi_tri",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "url",
+                "displayName": "url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "so_chu",
+                "displayName": "so_chu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "so_h2",
+                "displayName": "so_h2",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "cac_h2",
+                "displayName": "cac_h2",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "co_bang",
+                "displayName": "co_bang",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "co_faq",
+                "displayName": "co_faq",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "co_video",
+                "displayName": "co_video",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "co_gia",
+                "displayName": "co_gia",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "lam_tot_hon",
+                "displayName": "lam_tot_hon",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "wh6",
+        "name": "Webhook (localhost)",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          200
+        ],
+        "webhookId": "seo-6",
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "seo-6",
+          "responseMode": "onReceived",
+          "options": {}
+        }
+      },
+      {
+        "id": "sub6",
+        "name": "Gọi từ SEO tổng",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          0,
+          380
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      }
+    ],
+    "connections": {
+      "Chạy": {
+        "main": [
+          [
+            {
+              "node": "Đọc Cluster",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc Cluster": {
+        "main": [
+          [
+            {
+              "node": "Đọc SERP",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc SERP": {
+        "main": [
+          [
+            {
+              "node": "Đọc DoiThu",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc DoiThu": {
+        "main": [
+          [
+            {
+              "node": "Chọn trang đối thủ",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Chọn trang đối thủ": {
+        "main": [
+          [
+            {
+              "node": "Tải trang đối thủ",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Tải trang đối thủ": {
+        "main": [
+          [
+            {
+              "node": "Đo nội dung",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đo nội dung": {
+        "main": [
+          [
+            {
+              "node": "Ghi DoiThu",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook (localhost)": {
+        "main": [
+          [
+            {
+              "node": "Đọc Cluster",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gọi từ SEO tổng": {
+        "main": [
+          [
+            {
+              "node": "Đọc Cluster",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "active": false,
+    "pinData": {},
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
+  },
+  {
+    "id": "SemCompSitemap7",
+    "name": "SEO 7 - Quét sitemap đối thủ",
+    "nodes": [
+      {
+        "id": "n1",
+        "name": "Ghi chú",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -300,
+          -300
+        ],
+        "parameters": {
+          "content": "## SEO 7 – Quét sitemap đối thủ (bước 9b, mức website)\nÝ tưởng từ flow mẫu của bạn, làm lại không tốn phí AI.\n1. Chạy lần đầu: n8n gợi ý các domain hay xuất hiện trong SERP vào tab **DoiThuWeb** (trang_thai = Gợi ý).\n2. Đổi trang_thai = **Chạy** cho đối thủ muốn quét (sửa sitemap_url nếu cần).\n3. Chạy lại: đọc sitemap, lấy tối đa 120 bài, ghi tiêu đề/H1 và đánh dấu **Mình chưa có** vào tab **DoiThuBaiViet**. Claude đọc tab này để đề xuất bài mới.",
+          "width": 500,
+          "height": 260
+        }
+      },
+      {
+        "id": "n2",
+        "name": "Chạy",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "n3",
+        "name": "Đọc DoiThuWeb",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          200,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "DoiThuWeb"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n4",
+        "name": "Đọc SERP",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          400,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "SERP"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n5",
+        "name": "Đọc DoiThuBaiViet",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          600,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "DoiThuBaiViet"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n6",
+        "name": "Đọc TrangHienCo",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          800,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "TrangHienCo"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n7",
+        "name": "Đọc HangDoi",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1000,
+          0
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "HangDoi"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        },
+        "alwaysOutputData": true,
+        "executeOnce": true
+      },
+      {
+        "id": "n8",
+        "name": "Chọn đối thủ",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1200,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Competitors to crawl: rows of DoiThuWeb with trang_thai = \"Chạy\"; also suggest frequent SERP domains.\nconst SKIP = /(maytracdia\\.store|shopee|lazada|tiki|sendo|chotot|facebook|youtube|tiktok|wikipedia|google|zalo)/;\nconst listed = $('Đọc DoiThuWeb').all().map((i) => i.json).filter((r) => s(r.domain));\nconst known = new Set(listed.map((r) => norm(r.domain)));\nconst freq = {};\nfor (const i of $('Đọc SERP').all()) { const d = norm(i.json.domain) || ((s(i.json.url).match(/^https?:\\/\\/([^/?#]+)/) || [])[1] || '').replace(/^www\\./, '').toLowerCase(); if (d && !SKIP.test(d)) freq[d] = (freq[d] || 0) + 1; }\nconst suggestions = Object.entries(freq).filter(([d, n]) => n >= 3 && !known.has(d)).sort((a, b) => b[1] - a[1]).slice(0, 10)\n  .map(([d, n]) => ({ domain: d, sitemap_url: '', so_lan_tren_serp: n, trang_thai: 'Gợi ý', so_bai: '', ngay_quet: '' }));\nconst run = listed.filter((r) => s(r.trang_thai) === 'Chạy').slice(0, 1)\n  .map((r) => ({ domain: norm(r.domain), sitemap_url: s(r.sitemap_url) }));\nreturn [...suggestions.map((r) => ({ json: { ...r, _kind: 'suggest' } })), ...run.map((r) => ({ json: { ...r, _kind: 'run' } }))];"
+        }
+      },
+      {
+        "id": "n9",
+        "name": "Chỉ gợi ý",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1400,
+          -160
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "return $('Chọn đối thủ').all().filter((i) => i.json._kind === 'suggest').map((i) => { const { _kind, ...r } = i.json; return { json: r }; });"
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n10",
+        "name": "Ghi gợi ý đối thủ",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1600,
+          -160
+        ],
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "DoiThuWeb"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [
+              "domain"
+            ],
+            "schema": [
+              {
+                "id": "domain",
+                "displayName": "domain",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "sitemap_url",
+                "displayName": "sitemap_url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "so_lan_tren_serp",
+                "displayName": "so_lan_tren_serp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "trang_thai",
+                "displayName": "trang_thai",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "so_bai",
+                "displayName": "so_bai",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_quet",
+                "displayName": "ngay_quet",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "n11",
+        "name": "Chỉ đối thủ cần quét",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1400,
+          80
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "return $('Chọn đối thủ').all().filter((i) => i.json._kind === 'run').map((i) => ({ json: { domain: i.json.domain, sitemap_url: i.json.sitemap_url, url: 'https://' + i.json.domain + '/robots.txt' } }));"
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n12",
+        "name": "Tải robots.txt",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1500,
+          200
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "={{ $json.url }}",
+          "options": {
+            "batching": {
+              "batch": {
+                "batchSize": 1,
+                "batchInterval": 1000
+              }
+            },
+            "response": {
+              "response": {
+                "responseFormat": "text",
+                "neverError": true
+              }
+            },
+            "timeout": 20000
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "n13",
+        "name": "Tìm sitemap",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1550,
+          80
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\n// Sitemap from DoiThuWeb if set (and not the bare /sitemap.xml guess), else from robots.txt, else /sitemap_index.xml.\nconst base = $('Chỉ đối thủ cần quét').all();\nreturn $input.all().map((res, i) => {\n  const b = base[i] ? base[i].json : {};\n  const given = String(b.sitemap_url || '').trim();\n  const robots = [...String(res.json.data || '').matchAll(/^\\s*sitemap:\\s*(\\S+)/gim)].map((m) => m[1]);\n  const url = given && !/\\/sitemap\\.xml$/.test(given) ? given : robots[0] || 'https://' + b.domain + '/sitemap_index.xml';\n  return { json: { domain: b.domain, url } };\n});"
+        }
+      },
+      {
+        "id": "n14",
+        "name": "Tải sitemap đối thủ",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1600,
+          80
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "={{ $json.url }}",
+          "options": {
+            "batching": {
+              "batch": {
+                "batchSize": 1,
+                "batchInterval": 1000
+              }
+            },
+            "response": {
+              "response": {
+                "responseFormat": "text",
+                "neverError": true
+              }
+            },
+            "timeout": 20000
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "n15",
+        "name": "Sitemap con",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1800,
+          80
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\n// Sitemap index -> child sitemaps that look like posts; plain sitemap -> itself.\nconst base = $('Tìm sitemap').all();\nconst out = [];\n$input.all().forEach((res, i) => {\n  const b = base[i] ? base[i].json : null; if (!b) return;\n  const xml = String(res.json.data || '');\n  if (/<sitemapindex/i.test(xml)) {\n    const locs = [...xml.matchAll(/<loc>\\s*([^<\\s]+)\\s*<\\/loc>/g)].map((m) => m[1]);\n    const posts = locs.filter((u) => /(post|blog|tin-tuc|news|bai-viet|kien-thuc|article)/i.test(u));\n    (posts.length ? posts : locs).slice(0, 5).forEach((u) => out.push({ json: { domain: b.domain, url: u } }));\n  } else out.push({ json: { domain: b.domain, url: b.url } });\n});\nreturn out;"
+        }
+      },
+      {
+        "id": "n16",
+        "name": "Tải sitemap con",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2000,
+          80
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "={{ $json.url }}",
+          "options": {
+            "batching": {
+              "batch": {
+                "batchSize": 2,
+                "batchInterval": 1000
+              }
+            },
+            "response": {
+              "response": {
+                "responseFormat": "text",
+                "neverError": true
+              }
+            },
+            "timeout": 20000
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "n17",
+        "name": "URL bài đối thủ",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2200,
+          80
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Collect article-like URLs (max 120), skipping ones already in DoiThuBaiViet.\nconst src = $('Sitemap con').all();\nconst done = new Set($('Đọc DoiThuBaiViet').all().map((i) => s(i.json.url)).filter(Boolean));\nconst seen = new Set(); const out = [];\n$input.all().forEach((res, i) => {\n  const d = src[i] ? src[i].json.domain : '';\n  const xml = String(res.json.data || '');\n  for (const m of xml.matchAll(/<loc>\\s*([^<\\s]+)\\s*<\\/loc>/g)) {\n    const u = m[1];\n    if (seen.has(u) || done.has(u)) continue;\n    if (/\\.(jpg|jpeg|png|webp|gif|pdf)$/i.test(u) || /\\/(tag|tags|author|page|category|wp-content)\\//i.test(u)) continue;\n    const pathOnly = u.replace(/^https?:\\/\\/[^/]+/, '');\n    if (pathOnly.split('/').filter(Boolean).length === 0) continue;\n    seen.add(u); out.push({ json: { domain: d, url: u } });\n  }\n});\nreturn out.slice(0, 120);"
+        }
+      },
+      {
+        "id": "n18",
+        "name": "Tải bài đối thủ",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2400,
+          80
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "={{ $json.url }}",
+          "options": {
+            "batching": {
+              "batch": {
+                "batchSize": 3,
+                "batchInterval": 1000
+              }
+            },
+            "response": {
+              "response": {
+                "responseFormat": "text",
+                "neverError": true
+              }
+            },
+            "timeout": 20000
+          }
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "n19",
+        "name": "Tiêu đề & khoảng trống",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2600,
+          80
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Title/H1 of each competitor article + do we already cover the topic (title-token overlap with our pages/keywords)?\nconst src = $('URL bài đối thủ').all();\nconst plain = (t) => norm(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');\nconst STOP = new Set(['may', 'la', 'gi', 'va', 'cho', 'cua', 'nhu', 'the', 'nao', 'co', 'cac', 'nhung', 'mot', 'voi', 'trong', 'khi', 'de', 'tai', 'tu', 'den', 'ban', 'nhat', 'moi', '2024', '2025', '2026']);\nconst tok = (t) => new Set(plain(t).split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !STOP.has(w)));\nconst ours = [\n  ...$('Đọc TrangHienCo').all().map((i) => s(i.json.tieu_de) + ' ' + s(i.json.h1)),\n  ...$('Đọc HangDoi').all().map((i) => s(i.json.title)),\n].map(tok).filter((t) => t.size);\nconst dec = (t) => String(t || '').replace(/&amp;/g, '&').replace(/&quot;/g, '\"').replace(/&#0?39;/g, \"'\").replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim();\nreturn $input.all().map((res, i) => {\n  const p = src[i] ? src[i].json : {};\n  const h = String(res.json.data || '');\n  const title = dec((h.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1]);\n  const h1 = dec((h.match(/<h1[^>]*>([\\s\\S]*?)<\\/h1>/i) || [])[1]);\n  const words = h.replace(/<script[\\s\\S]*?<\\/script>|<style[\\s\\S]*?<\\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().split(' ').length;\n  const t = tok(h1 || title || p.url.split('/').pop().replace(/-/g, ' '));\n  let best = 0;\n  for (const o of ours) { let n = 0; for (const w of t) if (o.has(w)) n++; best = Math.max(best, t.size ? n / t.size : 0); }\n  return { json: { domain: p.domain, url: p.url, tieu_de: title, h1, so_chu_trang: words, do_trung_web_minh: Math.round(best * 100) + '%', khoang_trong: best < 0.5 ? 'Mình chưa có' : 'Đã có chủ đề gần', ghi_chu: '', ngay_quet: today } };\n});"
+        }
+      },
+      {
+        "id": "n20",
+        "name": "Ghi DoiThuBaiViet",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          2800,
+          80
+        ],
+        "parameters": {
+          "operation": "append",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "DoiThuBaiViet"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "domain",
+                "displayName": "domain",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "url",
+                "displayName": "url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tieu_de",
+                "displayName": "tieu_de",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "h1",
+                "displayName": "h1",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "so_chu_trang",
+                "displayName": "so_chu_trang",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "do_trung_web_minh",
+                "displayName": "do_trung_web_minh",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "khoang_trong",
+                "displayName": "khoang_trong",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ghi_chu",
+                "displayName": "ghi_chu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_quet",
+                "displayName": "ngay_quet",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "n21",
+        "name": "Đánh dấu đã quét",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          3000,
+          80
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\nconst counts = {}; for (const i of $('Tiêu đề & khoảng trống').all()) counts[i.json.domain] = (counts[i.json.domain] || 0) + 1;\nreturn $('Chỉ đối thủ cần quét').all().map((i) => ({ json: { domain: i.json.domain, trang_thai: 'Đã quét', so_bai: counts[i.json.domain] || 0, ngay_quet: today } }));"
+        },
+        "executeOnce": true
+      },
+      {
+        "id": "n22",
+        "name": "Cập nhật DoiThuWeb",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          3200,
+          80
+        ],
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "DoiThuWeb"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [
+              "domain"
+            ],
+            "schema": [
+              {
+                "id": "domain",
+                "displayName": "domain",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "sitemap_url",
+                "displayName": "sitemap_url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "so_lan_tren_serp",
+                "displayName": "so_lan_tren_serp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "trang_thai",
+                "displayName": "trang_thai",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "so_bai",
+                "displayName": "so_bai",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_quet",
+                "displayName": "ngay_quet",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "wh7",
+        "name": "Webhook (localhost)",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          200
+        ],
+        "webhookId": "seo-7",
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "seo-7",
+          "responseMode": "onReceived",
+          "options": {}
+        }
+      },
+      {
+        "id": "sub7",
+        "name": "Gọi từ SEO tổng",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          0,
+          380
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      }
+    ],
+    "connections": {
+      "Chạy": {
+        "main": [
+          [
+            {
+              "node": "Đọc DoiThuWeb",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc DoiThuWeb": {
+        "main": [
+          [
+            {
+              "node": "Đọc SERP",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc SERP": {
+        "main": [
+          [
+            {
+              "node": "Đọc DoiThuBaiViet",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc DoiThuBaiViet": {
+        "main": [
+          [
+            {
+              "node": "Đọc TrangHienCo",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc TrangHienCo": {
+        "main": [
+          [
+            {
+              "node": "Đọc HangDoi",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đọc HangDoi": {
+        "main": [
+          [
+            {
+              "node": "Chọn đối thủ",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Chọn đối thủ": {
+        "main": [
+          [
+            {
+              "node": "Chỉ gợi ý",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Chỉ đối thủ cần quét",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Chỉ gợi ý": {
+        "main": [
+          [
+            {
+              "node": "Ghi gợi ý đối thủ",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Chỉ đối thủ cần quét": {
+        "main": [
+          [
+            {
+              "node": "Tải robots.txt",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Tải robots.txt": {
+        "main": [
+          [
+            {
+              "node": "Tìm sitemap",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Tìm sitemap": {
+        "main": [
+          [
+            {
+              "node": "Tải sitemap đối thủ",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Tải sitemap đối thủ": {
+        "main": [
+          [
+            {
+              "node": "Sitemap con",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Sitemap con": {
+        "main": [
+          [
+            {
+              "node": "Tải sitemap con",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Tải sitemap con": {
+        "main": [
+          [
+            {
+              "node": "URL bài đối thủ",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "URL bài đối thủ": {
+        "main": [
+          [
+            {
+              "node": "Tải bài đối thủ",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Tải bài đối thủ": {
+        "main": [
+          [
+            {
+              "node": "Tiêu đề & khoảng trống",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Tiêu đề & khoảng trống": {
+        "main": [
+          [
+            {
+              "node": "Ghi DoiThuBaiViet",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ghi DoiThuBaiViet": {
+        "main": [
+          [
+            {
+              "node": "Đánh dấu đã quét",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Đánh dấu đã quét": {
+        "main": [
+          [
+            {
+              "node": "Cập nhật DoiThuWeb",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook (localhost)": {
+        "main": [
+          [
+            {
+              "node": "Đọc DoiThuWeb",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gọi từ SEO tổng": {
+        "main": [
+          [
+            {
+              "node": "Đọc DoiThuWeb",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "active": false,
+    "pinData": {},
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
+  }
+]
