@@ -4,7 +4,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Đăng bài SEO tự động → maytracdia.store\n1. Claude viết bài vào Google Sheet (tab **HangDoi**), đặt `trang_thai` = **Sẵn sàng**.\n2. 8:00 mỗi sáng: lấy tối đa 2 bài, kiểm tra chuẩn SEO, gửi API → web lưu **bản nháp**.\n3. Sheet được ghi link xem trước + link sửa trong admin. Bạn duyệt rồi bấm **Đăng bài** trong trang quản trị.\n4. 18:00 mỗi ngày: đọc trạng thái bài đã gửi, cập nhật Đã đăng / Đã hẹn giờ.\n\nTrước khi chạy: gắn credential Google và credential **SEO API maytracdia** (Header Auth: `Authorization` = `Bearer <token>`).",
+        "content": "## Đăng bài SEO tự động → maytracdia.store\n1. Claude viết bài vào Google Sheet (tab **HangDoi**), đặt `trang_thai` = **Sẵn sàng**.\n2. 8:00 mỗi sáng: lấy tối đa 3 bài, kiểm tra chuẩn SEO, gửi API → web lưu **bản nháp**.\n3. Sheet được ghi link xem trước + link sửa trong admin. Bạn duyệt rồi bấm **Đăng bài** trong trang quản trị.\n4. 18:00 mỗi ngày: đọc trạng thái bài đã gửi, cập nhật Đã đăng / Đã hẹn giờ.\n\nTrước khi chạy: gắn credential Google và credential **SEO API maytracdia** (Header Auth: `Authorization` = `Bearer <token>`).",
         "height": 300,
         "width": 520
       },
@@ -87,7 +87,7 @@
     },
     {
       "parameters": {
-        "maxItems": 2
+        "maxItems": 3
       },
       "id": "node-5",
       "name": "Tối đa 2 bài/lần",

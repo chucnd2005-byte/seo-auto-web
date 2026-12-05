@@ -13,9 +13,9 @@ const COLS = {
   Master: ["tu_khoa","ma_seed","dong_sp","nguon","intent","volume","tp","kd","cong_cu_kd","rd","muc_tieu","bv","vung","kp","uu_tien","loc","ghi_chu","ngay_lay_so","nhom","ngay_them"],
   Seed: ["ma_seed","dong_sp","insight","giai_doan","intent","seed","trang_thai","so_goi_y","ngay_chay"],
   SERP: ["tu_khoa","vi_tri","url","domain","tieu_de","loai_trang","serp_features","ngay_lay","ghi_chu"],
-  Cluster: ["nhom","tu_khoa_chinh","cac_tu_khoa","tong_volume","kp_cao_nhat","intent","so_url_trung","ghi_chu"],
+  Cluster: ["dong_sp","nhom","tu_khoa_chinh","cac_tu_khoa","tong_volume","kp_cao_nhat","intent","so_url_trung","ghi_chu"],
   TrangHienCo: ["url","loai","tieu_de","meta_description","h1","lastmod"],
-  Mapping: ["nhom","tu_khoa_chinh","intent","trang_goi_y","diem_khop","huong_xu_ly","trang_chot","ly_do","trang_thai"],
+  Mapping: ["dong_sp","nhom","tu_khoa_chinh","intent","trang_goi_y","diem_khop","huong_xu_ly","trang_chot","ly_do","trang_thai"],
   DoiThu: ["nhom","tu_khoa_chinh","vi_tri","url","so_chu","so_h2","cac_h2","co_bang","co_faq","co_video","co_gia","lam_tot_hon"],
   DoiThuWeb: ["domain","sitemap_url","so_lan_tren_serp","trang_thai","so_bai","ngay_quet"],
   HangDoi: ["ma_bai","trang_thai","title","slug","focus_keyword","meta_title","meta_description","excerpt","content_html","tags","category_slugs","product_slugs_or_skus","pillar_slug","faq_json","featured_image_url","published_at","post_id","state","preview_url","admin_edit_url","public_url","gui_luc","ghi_chu"],
@@ -107,8 +107,15 @@ const MODS = ['giá', 'mua', 'cũ', 'loại nào tốt', 'là gì', 'cách', 'so
 const out = [];
 // Also expand the product line head term once (e.g. "máy thủy bình") if it is not in Master yet.
 const inMaster = new Set($('Đọc Master').all().map((i) => norm(i.json.tu_khoa)));
-const heads = [...new Set($input.all().map((i) => norm(i.json.dong_sp)).filter((d) => d && !inMaster.has(d)))];
-const list = [...heads.map((h) => ({ json: { ma_seed: 'DONG_SP', dong_sp: h, seed: h } })), ...$input.all()];
+// Head terms per product line: its name plus "máy <first identifier term>" (e.g. "máy rtk").
+const firstTerm = {};
+for (const i of $('Đọc ThamSo').all()) { const d = norm(i.json.dong_sp); const t = norm(s(i.json.tu_nhan_dien).split(',')[0]); if (d && t) firstTerm[d] = /^máy /.test(t) ? t : 'máy ' + t; }
+const heads = [];
+for (const d of new Set($input.all().map((i) => norm(i.json.dong_sp)).filter(Boolean))) {
+  for (const h of [d, firstTerm[d]]) if (h && !inMaster.has(h) && !heads.some((x) => x.seed === h)) heads.push({ dong_sp: d, seed: h });
+}
+const dongName = {}; for (const i of $input.all()) dongName[norm(i.json.dong_sp)] = s(i.json.dong_sp);
+const list = [...heads.map((h) => ({ json: { ma_seed: 'DONG_SP', dong_sp: dongName[h.dong_sp] || h.dong_sp, seed: h.seed } })), ...$input.all()];
 for (const it of list) {
   const r = it.json;
   const seed = norm(r.seed);
@@ -132,14 +139,17 @@ const core = (dongSp) => {
   const words = d.split(/[\s/]+/).filter((w) => w.length > 1);
   return words.slice(0, 2).join(' ');
 };
+const idTerms = {};
+for (const i of $('Đọc ThamSo').all()) { const d = norm(i.json.dong_sp); if (d) idTerms[d] = s(i.json.tu_nhan_dien).split(',').map((t) => norm(t)).filter(Boolean); }
 const seen = new Set();
 const rows = [];
 const add = (kw, q) => {
-  const k = norm(kw).replace(/^[^p{L}p{N}]+/u, '');
+  const k = norm(kw).replace(/^[^\p{L}\p{N}]+/u, '');
   if (!k || k.length > 80 || existing.has(k) || seen.has(k)) return;
-  const c = core(q.dong_sp);
   const plain = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
-  if (c && !plain(k).includes(plain(c)) && !plain(k).includes(plain(q.seed))) return;
+  // On-topic if it contains one of the product line's identifier terms (ThamSo.tu_nhan_dien), else the core name or the seed.
+  const terms = (idTerms[norm(q.dong_sp)] || [core(q.dong_sp)]).filter(Boolean);
+  if (!terms.some((t) => plain(k).includes(plain(t))) && !plain(k).includes(plain(q.seed))) return;
   seen.add(k);
   rows.push({ json: { tu_khoa: k, ma_seed: q.ma_seed, dong_sp: q.dong_sp, nguon: 'Google gợi ý', intent: guessIntent(k), ngay_them: today } });
 };
@@ -164,6 +174,7 @@ return [...done].filter((m) => m !== 'DONG_SP').map((m) => ({ json: { ma_seed: m
     note('## SEO 1 – Mở rộng seed (bước 7a)\nLấy tối đa 8 seed có trang_thai = **Chạy** ở tab Seed, hỏi Google gợi ý tìm kiếm (seed + a…y + từ bổ nghĩa), lọc đúng chủ đề, bỏ trùng, thêm vào tab **Master** (nguồn "Google gợi ý"). Seed đã chạy được đánh dấu "Đã chạy". Chạy lại để làm tiếp các seed còn lại.', [-300, -280]),
     manual([0, 0]),
     read('Đọc Master', 'Master', [200, 0], { once: true }),
+    read('Đọc ThamSo', 'ThamSo', [300, -160], { once: true }),
     read('Đọc Seed cần chạy', 'Seed', [400, 0], { filter: ['trang_thai', 'Chạy'], once: true }),
     node('Tối đa 8 seed', 'n8n-nodes-base.limit', 1, { maxItems: 8 }, [600, 0]),
     code('Tạo truy vấn gợi ý', makeQueries, [800, 0]),
@@ -176,7 +187,7 @@ return [...done].filter((m) => m !== 'DONG_SP').map((m) => ({ json: { ma_seed: m
     upsert('Cập nhật Seed', 'Seed', 'ma_seed', [1800, 80]),
   ];
   const connections = {
-    ...chain('Chạy', 'Đọc Master', 'Đọc Seed cần chạy', 'Tối đa 8 seed', 'Tạo truy vấn gợi ý', 'Google gợi ý', 'Gom gợi ý', 'Thêm vào Master', 'Trạng thái seed', 'Cập nhật Seed'),
+    ...chain('Chạy', 'Đọc Master', 'Đọc ThamSo', 'Đọc Seed cần chạy', 'Tối đa 8 seed', 'Tạo truy vấn gợi ý', 'Google gợi ý', 'Gom gợi ý', 'Thêm vào Master', 'Trạng thái seed', 'Cập nhật Seed'),
   };
   return wf('SemSeedExpand01', 'SEO 1 - Mở rộng seed (Google gợi ý)', nodes, connections);
 })();
@@ -231,7 +242,12 @@ for (const i of $('Đọc Master').all()) {
   const kw = norm(r.tu_khoa); if (!kw) continue;
   r.tu_khoa = kw; rows.set(kw, r);
 }
-const defaultDong = (kw) => { for (const d of Object.keys(params)) { const c = d.replace(/^(máy|dịch vụ)\s+/, '').split(/[\s/]+/).slice(0, 2).join(' '); if (c && kw.includes(c)) return d; } return ''; };
+const idTerms = {}; for (const i of $('Đọc ThamSo').all()) { const d = norm(i.json.dong_sp); if (d) idTerms[d] = s(i.json.tu_nhan_dien).split(',').map((t) => norm(t)).filter(Boolean); }
+const defaultDong = (kw) => {
+  for (const d of Object.keys(params)) { if ((idTerms[d] || []).some((t) => kw.includes(t))) return d; }
+  for (const d of Object.keys(params)) { const c = d.replace(/^(máy|dịch vụ)\s+/, '').split(/[\s/]+/).slice(0, 2).join(' '); if (c && kw.includes(c)) return d; }
+  return '';
+};
 for (const kw of kpOrder) {
   if (!rows.has(kw)) {
     const d = defaultDong(kw);
@@ -420,7 +436,7 @@ for (const members of Object.values(groups)) {
   const main = members[0];
   const intents = {}; members.forEach((k) => { const it = s(master[k] && master[k].intent) || guessIntent(k); intents[it] = (intents[it] || 0) + 1; });
   const intent = Object.entries(intents).sort((a, b) => b[1] - a[1])[0][0];
-  clusters.push({ nhom: main, tu_khoa_chinh: main, cac_tu_khoa: members.join(', '), tong_volume: members.reduce((t, k) => t + vol(k), 0), kp_cao_nhat: Math.max(...members.map(kp)) || '', intent, so_url_trung: members.length > 1 ? Math.max(...members.map((k) => shared[k] || 0)) : 0, ghi_chu: members.length === 1 ? 'Đứng riêng (SERP không trùng từ khóa nào)' : '' });
+  clusters.push({ dong_sp: s(master[main] && master[main].dong_sp), nhom: main, tu_khoa_chinh: main, cac_tu_khoa: members.join(', '), tong_volume: members.reduce((t, k) => t + vol(k), 0), kp_cao_nhat: Math.max(...members.map(kp)) || '', intent, so_url_trung: members.length > 1 ? Math.max(...members.map((k) => shared[k] || 0)) : 0, ghi_chu: members.length === 1 ? 'Đứng riêng (SERP không trùng từ khóa nào)' : '' });
   members.forEach((k) => masterUpd.push({ tu_khoa: k, nhom: main }));
 }
 clusters.sort((a, b) => (+b.kp_cao_nhat || 0) - (+a.kp_cao_nhat || 0) || b.tong_volume - a.tong_volume);
@@ -457,7 +473,7 @@ for (const c of $('Gom nhóm theo SERP').all().map((i) => i.json)) {
   let huong = 'Tạo mới', trang = '', diem = '';
   if (own) { trang = own.url; diem = 'đang top ' + own.pos; huong = own.pos <= 3 ? 'Giữ' : 'Cập nhật'; }
   else if (best && bestScore >= 0.6) { trang = s(best.url); diem = Math.round(bestScore * 100) + '%'; huong = 'Cập nhật'; }
-  out.push({ json: { nhom: c.nhom, tu_khoa_chinh: c.tu_khoa_chinh, intent: c.intent, trang_goi_y: trang, diem_khop: diem, huong_xu_ly: huong, trang_chot: '', ly_do: '', trang_thai: 'Chờ duyệt' } });
+  out.push({ json: { dong_sp: s(c.dong_sp), nhom: c.nhom, tu_khoa_chinh: c.tu_khoa_chinh, intent: c.intent, trang_goi_y: trang, diem_khop: diem, huong_xu_ly: huong, trang_chot: '', ly_do: '', trang_thai: 'Chờ duyệt' } });
 }
 return out;`;
 
@@ -717,10 +733,21 @@ const model = $('Chọn model').first().json.model;
 const written = new Set($('Đọc HangDoi').all().map((i) => norm(i.json.focus_keyword)).filter(Boolean));
 const clusters = {}; for (const i of $('Đọc Cluster').all()) clusters[norm(i.json.nhom)] = i.json;
 const master = $('Đọc Master').all().map((i) => i.json);
-const todo = $('Đọc Mapping').all().map((i) => i.json)
+// One article per product line marked "Có" in ThamSo.viet_bai_moi_ngay (e.g. thủy bình, toàn đạc, RTK).
+const dongOf = {}; for (const r of master) if (s(r.tu_khoa)) dongOf[norm(r.tu_khoa)] = s(r.dong_sp);
+const lines = $('Đọc ThamSo').all().map((i) => i.json).filter((r) => s(r.dong_sp) && /^c[oó]/i.test(s(r.viet_bai_moi_ngay)));
+const kpOf = (m) => +String((clusters[norm(m.nhom)] || {}).kp_cao_nhat || 0).replace(',', '.');
+const candidates = $('Đọc Mapping').all().map((i) => i.json)
   .filter((m) => s(m.huong_xu_ly) === 'Tạo mới' && !/Đã viết|Bỏ qua/.test(s(m.trang_thai)) && !written.has(norm(m.tu_khoa_chinh)))
-  .sort((a, b) => (+String((clusters[norm(b.nhom)] || {}).kp_cao_nhat || 0).replace(',', '.')) - (+String((clusters[norm(a.nhom)] || {}).kp_cao_nhat || 0).replace(',', '.')))
-  .slice(0, Math.max(1, +cfg.so_bai || 1));
+  .map((m) => ({ ...m, dong_sp: s(m.dong_sp) || s((clusters[norm(m.nhom)] || {}).dong_sp) || dongOf[norm(m.tu_khoa_chinh)] || '' }));
+const perLine = Math.max(1, +cfg.so_bai_moi_loai || 1);
+const todo = [];
+for (const l of lines) {
+  // Blog posts suit informational/commercial topics; transactional/navigational groups belong on category/product pages.
+  const blogFit = (m) => (/Informational|Commercial/.test(s(m.intent)) ? 1 : 0);
+  candidates.filter((m) => norm(m.dong_sp) === norm(l.dong_sp)).sort((a, b) => blogFit(b) - blogFit(a) || kpOf(b) - kpOf(a)).slice(0, perLine)
+    .forEach((m) => todo.push({ ...m, pillar_slug: s(l.pillar_slug) }));
+}
 const plain = (t) => norm(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
 const tok = (t) => new Set(plain(t).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !['may', 'cua', 'cho', 'nao', 'gia', 'the'].includes(w)));
 const pages = $('Đọc TrangHienCo').all().map((i) => i.json).filter((p) => /san-pham|danh-muc|tin-tuc\/[^/]+$/.test(s(p.url)) && !/chuyen-muc/.test(s(p.url)));
@@ -736,7 +763,7 @@ for (const m of todo) {
     .filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 8)
     .map((x) => '- ' + s(x.p.url).replace('https://maytracdia.store', '') + ' : ' + s(x.p.tieu_de).replace(/ \| .*$/, '')
       + (/san-pham/.test(s(x.p.url)) && s(x.p.meta_description) ? ' — THÔNG SỐ TRÊN WEB: ' + s(x.p.meta_description).replace(/Miễn phí vận chuyển.*$/i, '').slice(0, 220) : ''));
-  const pillar = pages.find((p) => /may-thuy-binh-la-gi/.test(s(p.url)));
+  const pillar = m.pillar_slug ? pages.find((p) => s(p.url).endsWith('/' + m.pillar_slug)) : null;
   const prompt = [
     'Bạn là biên tập viên SEO của website bán thiết bị trắc địa maytracdia.store (Trắc địa Lê Linh, bán toàn quốc, chốt đơn qua Zalo/hotline).',
     'Viết MỘT bài blog tiếng Việt có dấu, giọng chuyên môn, dễ hiểu cho kỹ sư, thợ trắc địa và nhà thầu.',
@@ -768,7 +795,8 @@ for (const m of todo) {
     cfg.yeu_cau_them ? '- YÊU CẦU THÊM CỦA CHỦ SHOP: ' + cfg.yeu_cau_them : '',
   ].join('\n');
   const slugify = (t) => plain(t).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  out.push({ json: { nhom: m.nhom, tu_khoa_chinh: m.tu_khoa_chinh, model, ma_bai: 'AI-' + slugify(m.tu_khoa_chinh).slice(0, 40),
+  const chuyenMuc = /Informational/.test(s(m.intent || c.intent)) ? cfg.chuyen_muc_huong_dan : cfg.chuyen_muc_chon_may;
+  out.push({ json: { nhom: m.nhom, dong_sp: m.dong_sp, pillar_slug: m.pillar_slug, chuyen_muc: chuyenMuc, tu_khoa_chinh: m.tu_khoa_chinh, model, ma_bai: 'AI-' + slugify(m.tu_khoa_chinh).slice(0, 40),
     body: { contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: { temperature: 0.7, maxOutputTokens: 16384, responseMimeType: 'application/json',
         responseSchema: { type: 'OBJECT', required: ['title', 'slug', 'meta_title', 'meta_description', 'excerpt', 'content_html', 'faq', 'tags'],
@@ -797,8 +825,8 @@ $input.all().forEach((res, i) => {
   out.push({ json: {
     ma_bai: b.ma_bai, trang_thai: cfg.trang_thai_moi, title: s(a.title), slug: s(a.slug), focus_keyword: b.tu_khoa_chinh,
     meta_title: s(a.meta_title), meta_description: s(a.meta_description), excerpt: s(a.excerpt), content_html: html,
-    tags: (a.tags || []).slice(0, 8).join(', '), category_slugs: cfg.chuyen_muc, product_slugs_or_skus: '',
-    pillar_slug: cfg.pillar_slug, faq_json: JSON.stringify((a.faq || []).slice(0, 8)), featured_image_url: '', published_at: '',
+    tags: (a.tags || []).slice(0, 8).join(', '), category_slugs: b.chuyen_muc, product_slugs_or_skus: '',
+    pillar_slug: b.pillar_slug, faq_json: JSON.stringify((a.faq || []).slice(0, 8)), featured_image_url: '', published_at: '',
     ghi_chu: 'Viết bằng ' + b.model + ' lúc ' + $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy HH:mm') + '. Cần người đọc lại trước khi Đăng.',
   } });
 });
@@ -809,19 +837,20 @@ const rows = $('Dựng bài cho HangDoi').all();
 return $('Chọn chủ đề & soạn đề bài').all().filter((i, k) => rows[k] && rows[k].json.trang_thai !== 'Lỗi dữ liệu').map((i) => ({ json: { nhom: i.json.nhom, trang_thai: 'Đã viết' } }));`;
 
   const nodes = [
-    note('## SEO 8 – Viết bài tự động bằng Gemini (miễn phí)\n6:00 mỗi sáng (hoặc bấm chạy): lấy nhóm từ khóa ưu tiên cao nhất ở tab **Mapping** có hướng xử lý "Tạo mới", gom từ khóa phụ, dàn ý đối thủ (tab DoiThu), link nội bộ (tab TrangHienCo), nhờ Gemini viết bài → thêm vào tab **HangDoi** (trạng thái trong node Cấu hình). 8:00 workflow "SEO auto post" gửi bài lên web dạng **nháp**.\nCredential **Gemini API**: Header Auth, Name = `x-goog-api-key`, Value = key từ aistudio.google.com.', [-300, -340], 560, 260),
+    note('## SEO 8 – Viết bài tự động bằng Gemini (miễn phí)\n6:00 mỗi sáng (hoặc bấm chạy): với MỖI loại thiết bị có viet_bai_moi_ngay = Có ở tab **ThamSo**, lấy nhóm từ khóa ưu tiên cao nhất ở tab **Mapping** có hướng xử lý "Tạo mới", gom từ khóa phụ, dàn ý đối thủ (tab DoiThu), link nội bộ (tab TrangHienCo), nhờ Gemini viết bài → thêm vào tab **HangDoi** (trạng thái trong node Cấu hình). 8:00 workflow "SEO auto post" gửi bài lên web dạng **nháp**.\nCredential **Gemini API**: Header Auth, Name = `x-goog-api-key`, Value = key từ aistudio.google.com.', [-300, -340], 560, 260),
     manual([0, 0]),
     node('Mỗi sáng 6:00', 'n8n-nodes-base.scheduleTrigger', 1.2, { rule: { interval: [{ field: 'days', triggerAtHour: 6 }] } }, [0, -160]),
     node('Cấu hình', 'n8n-nodes-base.set', 3.4, { assignments: { assignments: [
       { id: 'g1', name: 'model', value: 'gemini-3.5-flash', type: 'string' },
-      { id: 'g2', name: 'so_bai', value: 1, type: 'number' },
+      { id: 'g2', name: 'so_bai_moi_loai', value: 1, type: 'number' },
       { id: 'g3', name: 'trang_thai_moi', value: 'Sẵn sàng', type: 'string' },
-      { id: 'g4', name: 'chuyen_muc', value: 'huong-dan-su-dung', type: 'string' },
-      { id: 'g5', name: 'pillar_slug', value: 'may-thuy-binh-la-gi-ung-dung-nhu-the-nao-trong-khao-sat-va-xay-dung', type: 'string' },
+      { id: 'g4', name: 'chuyen_muc_huong_dan', value: 'huong-dan-su-dung', type: 'string' },
+      { id: 'g5', name: 'chuyen_muc_chon_may', value: 'kinh-nghiem-chon-may', type: 'string' },
       { id: 'g6', name: 'zalo', value: '0977932348', type: 'string' },
       { id: 'g7', name: 'zalo_hien_thi', value: '0977 932 348', type: 'string' },
       { id: 'g8', name: 'yeu_cau_them', value: '', type: 'string' },
     ] }, options: {} }, [200, 0], { executeOnce: true }),
+    read('Đọc ThamSo', 'ThamSo', [300, -160], { once: true }),
     read('Đọc Mapping', 'Mapping', [400, 0], { once: true }),
     read('Đọc Cluster', 'Cluster', [600, 0], { once: true }),
     read('Đọc DoiThu', 'DoiThu', [800, 0], { once: true }),
@@ -846,7 +875,7 @@ return $('Chọn chủ đề & soạn đề bài').all().filter((i, k) => rows[k
     upsert('Cập nhật Mapping', 'Mapping', 'nhom', [3000, 0]),
   ];
   for (const n of nodes) if (n.name === 'Đánh dấu Mapping') n.executeOnce = true;
-  const c = chain('Chạy', 'Cấu hình', 'Đọc Mapping', 'Đọc Cluster', 'Đọc DoiThu', 'Đọc Master', 'Đọc TrangHienCo', 'Đọc HangDoi', 'Danh sách model', 'Chọn model', 'Chọn chủ đề & soạn đề bài', 'Gemini viết bài', 'Dựng bài cho HangDoi', 'Thêm vào HangDoi', 'Đánh dấu Mapping', 'Cập nhật Mapping');
+  const c = chain('Chạy', 'Cấu hình', 'Đọc ThamSo', 'Đọc Mapping', 'Đọc Cluster', 'Đọc DoiThu', 'Đọc Master', 'Đọc TrangHienCo', 'Đọc HangDoi', 'Danh sách model', 'Chọn model', 'Chọn chủ đề & soạn đề bài', 'Gemini viết bài', 'Dựng bài cho HangDoi', 'Thêm vào HangDoi', 'Đánh dấu Mapping', 'Cập nhật Mapping');
   c['Mỗi sáng 6:00'] = { main: [[link('Cấu hình')]] };
   return wf('SemGeminiWrite8', 'SEO 8 - Viết bài tự động (Gemini)', nodes, c);
 })();

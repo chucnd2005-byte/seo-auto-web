@@ -97,3 +97,13 @@ Các workflow SEO 1–7 và "SEO auto post" vẫn giữ nguyên làm bước con
 | **Viet 1 bai Gemini** | Nhờ Gemini viết ngay 1 bài vào tab HangDoi |
 
 Các file gốc nằm trong thư mục `n8n`: `Mo n8n SEO.cmd`, `Chay SEO TONG.cmd`, `Viet 1 bai Gemini.cmd`.
+
+## Nhiều loại thiết bị, 3 bài/ngày (từ 05/12/2026)
+
+- Tab **ThamSo** có thêm cột `tu_nhan_dien` (từ nhận diện từ khóa của từng thiết bị), `viet_bai_moi_ngay` (Có/Không),
+  `pillar_slug`. Hiện bật: máy thủy bình, máy toàn đạc điện tử, máy GNSS RTK.
+- SEO 8 mỗi sáng viết **1 bài cho mỗi thiết bị** có `viet_bai_moi_ngay` = Có (ưu tiên nhóm Informational/Commercial,
+  KP cao nhất, chưa viết). Workflow đăng bài gửi tối đa **3 bài/lần** lên web dạng nháp.
+- Cluster và Mapping có cột `dong_sp` (loại thiết bị).
+- Thêm thiết bị mới: xem `THEM-THIET-BI-MOI.md`.
+- Tiện ích **Tiện ích - Nhập volume vào KP_Import** (webhook `kp-import`): Claude dùng để dán nhanh lượt tìm kiếm từ Keyword Planner vào Sheet.
