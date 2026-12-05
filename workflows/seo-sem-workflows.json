@@ -6030,6 +6030,12 @@
             "timeout": 30000
           }
         },
+        "credentials": {
+          "googleOAuth2Api": {
+            "id": "",
+            "name": "Google Search Console"
+          }
+        },
         "retryOnFail": true,
         "maxTries": 3,
         "waitBetweenTries": 5000
@@ -6073,6 +6079,12 @@
               }
             },
             "timeout": 30000
+          }
+        },
+        "credentials": {
+          "googleOAuth2Api": {
+            "id": "",
+            "name": "Google Search Console"
           }
         },
         "retryOnFail": true,
