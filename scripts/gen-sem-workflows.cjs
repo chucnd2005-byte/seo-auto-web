@@ -19,6 +19,8 @@ const COLS = {
   DoiThu: ["nhom","tu_khoa_chinh","vi_tri","url","so_chu","so_h2","cac_h2","co_bang","co_faq","co_video","co_gia","lam_tot_hon"],
   DoiThuWeb: ["domain","sitemap_url","so_lan_tren_serp","trang_thai","so_bai","ngay_quet"],
   HangDoi: ["ma_bai","trang_thai","title","slug","focus_keyword","meta_title","meta_description","excerpt","content_html","tags","category_slugs","product_slugs_or_skus","pillar_slug","faq_json","featured_image_url","published_at","post_id","state","preview_url","admin_edit_url","public_url","gui_luc","ghi_chu"],
+  ThamSo: ["dong_sp","demand","supply","vung","muc_tieu","wV","wKD","wI","ghi_chu","tu_nhan_dien","viet_bai_moi_ngay","pillar_slug"],
+  BaoCaoTuan: ["khoa","ngay_bao_cao","loai","muc","clicks","hien_thi","ctr","vi_tri","clicks_ky_truoc","vi_tri_ky_truoc","thay_doi_vi_tri","goi_y"],
   DoiThuBaiViet: ["domain","url","tieu_de","h1","so_chu_trang","do_trung_web_minh","khoang_trong","ghi_chu","ngay_quet"],
 };
 const schema = (sheet) => COLS[sheet].map((c) => ({ id: c, displayName: c, required: false, defaultMatch: false, display: true, type: "string", canBeUsedToMatch: true }));
@@ -268,7 +270,7 @@ for (const [kw, r] of rows) {
   r.vung = p ? p.vung : '';
   r.bv = p && BV[norm(p.muc_tieu)] ? BV[norm(p.muc_tieu)][s(r.intent)] || '' : '';
   // Template step 7 filter: competitor shop names and off-topic queries are excluded automatically (owner can override by clearing loc).
-  const COMPETITORS = ['việt thanh', 'nguyễn kim', 'sao việt', 'thành đạt', 'trắc địa sài gòn', 'hải ly', 'rtkvn', 'nhật bãi'];
+  const COMPETITORS = ['việt thanh', 'nguyễn kim', 'sao việt', 'thành đạt', 'trắc địa sài gòn', 'hải ly', 'rtkvn'];
   const OFFTOPIC = ['tiếng trung', 'máy bay', 'xào', ' @ ', 'hình ảnh', 'công suất', 'khấu hao'];
   if (!s(r.loc) && COMPETITORS.some((x) => kw.includes(x))) { r.loc = 'Loại'; r.ghi_chu = 'Tên đối thủ'; }
   else if (!s(r.loc) && OFFTOPIC.some((x) => (' ' + kw + ' ').includes(x))) { r.loc = 'Loại'; r.ghi_chu = 'Không đúng nhu cầu mua/sử dụng thiết bị'; }
@@ -734,6 +736,16 @@ if (!model) {
 }
 return [{ json: { model, available: list.length } }];`;
 
+  const findPillar = LIB + String.raw`
+// Devices without pillar_slug: use our published "… là gì" article about that device (HangDoi has public_url once it is live).
+const out = [];
+for (const l of $('Đọc ThamSo').all().map((i) => i.json)) {
+  if (!s(l.dong_sp) || s(l.pillar_slug)) continue;
+  const terms = s(l.tu_nhan_dien).split(',').map((t) => norm(t)).filter(Boolean);
+  const hit = $('Đọc HangDoi').all().map((i) => i.json).find((r) => s(r.public_url) && /là gì|là máy gì/.test(norm(r.focus_keyword)) && terms.some((t) => norm(r.focus_keyword).includes(t)));
+  if (hit) out.push({ json: { dong_sp: s(l.dong_sp), pillar_slug: s(hit.public_url).replace(/\/$/, '').split('/').pop() } });
+}
+return out;`;
   const brief = LIB + String.raw`
 // Pick the next topic and build the writing brief (all facts the model may use come from the Sheet).
 const cfg = $('Cấu hình').first().json;
@@ -744,6 +756,9 @@ const master = $('Đọc Master').all().map((i) => i.json);
 // One article per product line marked "Có" in ThamSo.viet_bai_moi_ngay (e.g. thủy bình, toàn đạc, RTK).
 const dongOf = {}; for (const r of master) if (s(r.tu_khoa)) dongOf[norm(r.tu_khoa)] = s(r.dong_sp);
 const lines = $('Đọc ThamSo').all().map((i) => i.json).filter((r) => s(r.dong_sp) && /^c[oó]/i.test(s(r.viet_bai_moi_ngay)));
+// A published "… là gì" overview becomes the device's pillar automatically (same rule as node "Tìm bài trụ cột đã đăng").
+let found = []; try { found = $('Tìm bài trụ cột đã đăng').all(); } catch (e) { found = []; }
+for (const l of lines) if (!s(l.pillar_slug)) { const p = found.find((x) => norm(x.json.dong_sp) === norm(l.dong_sp)); if (p) l.pillar_slug = p.json.pillar_slug; }
 const kpOf = (m) => +String((clusters[norm(m.nhom)] || {}).kp_cao_nhat || 0).replace(',', '.');
 const candidates = $('Đọc Mapping').all().map((i) => i.json)
   .filter((m) => s(m.huong_xu_ly) === 'Tạo mới' && !/Đã viết|Bỏ qua/.test(s(m.trang_thai)) && !written.has(norm(m.tu_khoa_chinh)))
@@ -906,6 +921,8 @@ return $('Chọn chủ đề & soạn đề bài').all().filter((i, k) => rows[k
       sendQuery: true, queryParameters: { parameters: [{ name: 'pageSize', value: '1000' }] }, options: { response: { response: { neverError: true } } },
     }, [1600, 0], { credentials: GEMINI_CRED, executeOnce: true }),
     code('Chọn model', pickModel, [1800, 0]),
+    code('Tìm bài trụ cột đã đăng', findPillar, [1900, -200]),
+    upsert('Ghi bài trụ cột vào ThamSo', 'ThamSo', 'dong_sp', [2100, -200]),
     code('Chọn chủ đề & soạn đề bài', brief, [2000, 0]),
     node('Gemini viết bài', 'n8n-nodes-base.httpRequest', 4.2, {
       method: 'POST', url: "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $json.model + ':generateContent' }}",
@@ -921,7 +938,86 @@ return $('Chọn chủ đề & soạn đề bài').all().filter((i, k) => rows[k
   for (const n of nodes) if (n.name === 'Đánh dấu Mapping') n.executeOnce = true;
   const c = chain('Chạy', 'Cấu hình', 'Đọc ThamSo', 'Đọc Mapping', 'Đọc Cluster', 'Đọc DoiThu', 'Đọc Master', 'Đọc TrangHienCo', 'Đọc HangDoi', 'Đọc Seed', 'Đọc DoiThuBaiViet', 'Danh sách model', 'Chọn model', 'Chọn chủ đề & soạn đề bài', 'Gemini viết bài', 'Dựng bài cho HangDoi', 'Thêm vào HangDoi', 'Đánh dấu Mapping', 'Cập nhật Mapping');
   c['Mỗi sáng 6:00'] = { main: [[link('Cấu hình')]] };
+  // Pillar detection runs first (top branch), then the brief that reads its result.
+  c['Chọn model'] = { main: [[link('Tìm bài trụ cột đã đăng'), link('Chọn chủ đề & soạn đề bài')]] };
+  c['Tìm bài trụ cột đã đăng'] = { main: [[link('Ghi bài trụ cột vào ThamSo')]] };
   return wf('SemGeminiWrite8', 'SEO 8 - Viết bài tự động (Gemini)', nodes, c);
+})();
+
+// ---------------------------------------------------------------- SEO 9 (Search Console weekly report)
+const seo9 = (() => {
+  // Owner creates this credential in n8n; its id is filled in here afterwards (empty = choose it in the node).
+  const GSC_ID = '';
+  const GSC_CRED = GSC_ID ? { googleOAuth2Api: { id: GSC_ID, name: 'Google Search Console' } } : undefined;
+  const gsc = (name, method, url, pos, body = null) => node(name, 'n8n-nodes-base.httpRequest', 4.2, {
+    method, url, authentication: 'predefinedCredentialType', nodeCredentialType: 'googleOAuth2Api',
+    ...(body ? { sendBody: true, specifyBody: 'json', jsonBody: body } : {}),
+    options: { batching: { batch: { batchSize: 1, batchInterval: 1500 } }, timeout: 30000 },
+  }, pos, { ...(GSC_CRED ? { credentials: GSC_CRED } : {}), retryOnFail: true, maxTries: 3, waitBetweenTries: 5000 });
+
+  const ranges = LIB + String.raw`
+// Search Console data lags ~3 days. Compare the last 28 days with the 28 days before.
+const sites = ($input.first().json.siteEntry || []).map((x) => x.siteUrl);
+const site = sites.find((u) => /^sc-domain:maytracdia\.store$/.test(u)) || sites.find((u) => /maytracdia\.store/.test(u));
+if (!site) throw new Error('Tài khoản Google này chưa có maytracdia.store trong Search Console. Các site đang thấy: ' + (sites.join(', ') || '(không có)'));
+const d = (n) => $now.setZone('Asia/Ho_Chi_Minh').minus({ days: n }).toFormat('yyyy-MM-dd');
+const ky = { nay: [d(30), d(3)], truoc: [d(58), d(31)] };
+const out = [];
+for (const dim of ['page', 'query']) for (const k of ['nay', 'truoc'])
+  out.push({ json: { site, dim, ky: k, tu: ky[k][0], den: ky[k][1], body: { startDate: ky[k][0], endDate: ky[k][1], dimensions: [dim], rowLimit: 250, dataState: 'final' } } });
+return out;`;
+
+  const report = LIB + String.raw`
+const reqs = $('Khoảng ngày').all().map((i) => i.json);
+const res = $input.all().map((i) => i.json.rows || []);
+const data = { page: { nay: {}, truoc: {} }, query: { nay: {}, truoc: {} } };
+reqs.forEach((r, k) => { for (const row of res[k] || []) data[r.dim][r.ky][row.keys[0]] = row; });
+const tu = reqs.find((r) => r.ky === 'nay').tu, den = reqs.find((r) => r.ky === 'nay').den;
+const ngay = today + ' (' + tu + ' → ' + den + ')';
+const r1 = (v) => Math.round(v * 10) / 10;
+const out = [];
+for (const dim of ['page', 'query']) {
+  const now = data[dim].nay, prev = data[dim].truoc;
+  const keys = new Set([...Object.keys(now), ...Object.keys(prev)]);
+  for (const key of keys) {
+    if (dim === 'page' && !/maytracdia\.store/.test(key)) continue;
+    const a = now[key] || { clicks: 0, impressions: 0, ctr: 0, position: 0 };
+    const b = prev[key];
+    if (!now[key] && b && b.impressions < 20) continue;
+    const pos = a.position ? r1(a.position) : '';
+    const posPrev = b && b.position ? r1(b.position) : '';
+    const delta = pos !== '' && posPrev !== '' ? r1(posPrev - pos) : '';
+    const tips = [];
+    if (!now[key]) tips.push('Mất hiển thị so với kỳ trước');
+    else if (posPrev === '') tips.push('Mới xuất hiện');
+    if (delta !== '' && delta <= -3) tips.push('Tụt ' + Math.abs(delta) + ' bậc: xem lại nội dung, đối thủ mới');
+    if (delta !== '' && delta >= 3) tips.push('Lên ' + delta + ' bậc');
+    if (pos !== '' && pos > 3 && pos <= 15 && a.impressions >= 20) tips.push('Gần top: bổ sung nội dung, thêm link nội bộ trỏ về');
+    if (a.impressions >= 100 && a.ctr < 0.01) tips.push('CTR thấp: sửa meta title/description hấp dẫn hơn');
+    out.push({ json: {
+      khoa: today + '|' + dim + '|' + key, ngay_bao_cao: ngay, loai: dim === 'page' ? 'Trang' : 'Từ khóa',
+      muc: key, clicks: a.clicks, hien_thi: a.impressions, ctr: a.impressions ? r1(a.ctr * 100) + '%' : '',
+      vi_tri: pos, clicks_ky_truoc: b ? b.clicks : '', vi_tri_ky_truoc: posPrev, thay_doi_vi_tri: delta, goi_y: tips.join('; '),
+    } });
+  }
+}
+out.sort((x, y) => (x.json.loai === y.json.loai ? y.json.hien_thi - x.json.hien_thi : x.json.loai === 'Trang' ? -1 : 1));
+if (!out.length) out.push({ json: { khoa: today + '|trong', ngay_bao_cao: ngay, loai: 'Ghi chú', muc: 'Chưa có dữ liệu (web mới, Google chưa ghi nhận lượt hiển thị)' } });
+return out;`;
+
+  const nodes = [
+    note('## SEO 9 – Báo cáo Search Console hằng tuần\n7:00 sáng thứ Hai (hoặc bấm chạy): lấy lượt bấm, lượt hiển thị, CTR, vị trí trung bình của từng trang và từ khóa trong 28 ngày gần nhất, so với 28 ngày trước → tab **BaoCaoTuan**, kèm gợi ý (gần top, tụt hạng, CTR thấp).\nCần credential **Google Search Console** (loại Google OAuth2 API, scope `https://www.googleapis.com/auth/webmasters.readonly`) và bật Search Console API trong Google Cloud.', [-300, -340], 560, 240),
+    manual([0, 0]),
+    node('Thứ Hai 7:00', 'n8n-nodes-base.scheduleTrigger', 1.2, { rule: { interval: [{ field: 'weeks', triggerAtDay: [1], triggerAtHour: 7 }] } }, [0, -160]),
+    gsc('Danh sách site', 'GET', 'https://www.googleapis.com/webmasters/v3/sites', [200, 0]),
+    code('Khoảng ngày', ranges, [400, 0]),
+    gsc('Search Console', 'POST', '=https://www.googleapis.com/webmasters/v3/sites/{{ encodeURIComponent($json.site) }}/searchAnalytics/query', [600, 0], '={{ JSON.stringify($json.body) }}'),
+    code('Lập báo cáo', report, [800, 0]),
+    upsert('Ghi BaoCaoTuan', 'BaoCaoTuan', 'khoa', [1000, 0]),
+  ];
+  const c = chain('Chạy', 'Danh sách site', 'Khoảng ngày', 'Search Console', 'Lập báo cáo', 'Ghi BaoCaoTuan');
+  c['Thứ Hai 7:00'] = { main: [[link('Danh sách site')]] };
+  return wf('SemGscReport09', 'SEO 9 - Báo cáo Search Console hằng tuần', nodes, c);
 })();
 
 // ---------------------------------------------------------------- SEO TỔNG (master)
@@ -990,7 +1086,7 @@ const master = (() => {
 })();
 fs.writeFileSync(path.join(outDir, 'seo-tong.workflow.json'), JSON.stringify([master], null, 2));
 
-const all = [seo1, seo2, seo3, seo4, seo5, seo6, seo7, seo8];
+const all = [seo1, seo2, seo3, seo4, seo5, seo6, seo7, seo8, seo9];
 // Syntax-check every Code node.
 for (const w of all) for (const n of w.nodes) if (n.type === 'n8n-nodes-base.code') {
   try { new Function('$input', '$', '$now', '$json', n.parameters.jsCode); } catch (e) { throw new Error(w.name + ' / ' + n.name + ': ' + e.message); }

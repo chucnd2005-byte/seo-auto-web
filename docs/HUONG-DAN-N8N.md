@@ -107,3 +107,33 @@ Các file gốc nằm trong thư mục `n8n`: `Mo n8n SEO.cmd`, `Chay SEO TONG.c
 - Cluster và Mapping có cột `dong_sp` (loại thiết bị).
 - Thêm thiết bị mới: xem `THEM-THIET-BI-MOI.md`.
 - Tiện ích **Tiện ích - Nhập volume vào KP_Import** (webhook `kp-import`): Claude dùng để dán nhanh lượt tìm kiếm từ Keyword Planner vào Sheet.
+
+## Bài trụ cột tự động (SEO 8)
+
+Khi bài "… là gì" của một loại thiết bị đã lên web (HangDoi có `public_url`), SEO 8 tự ghi slug bài
+đó vào cột `pillar_slug` ở tab **ThamSo**. Từ đó các bài sau của thiết bị đó đều link về bài trụ cột.
+
+## Insight dự đoán (tab Seed)
+
+Cột `nguon_insight` ghi "Claude dự đoán" ở các seed toàn đạc (TD) và RTK (RT). Đội sale nên thay cột
+`insight` bằng câu hỏi thật khách hay hỏi qua Zalo/điện thoại; bài viết sau sẽ bám theo insight mới.
+
+## Meta danh mục, thương hiệu (tab MetaDanhMuc)
+
+Mọi trang danh mục và thương hiệu đang dùng chung một meta description mặc định. Tab **MetaDanhMuc**
+có bản nháp meta title, meta description và đoạn mô tả ngắn cho từng trang. Cách duyệt:
+
+1. Sửa trực tiếp trong Sheet nếu cần, đổi `trang_thai` thành **Đã duyệt** (hoặc ghi ý kiến ở `ghi_chu_cua_chuc`).
+2. Nhắn Claude "áp dụng meta đã duyệt", hoặc tự dán vào trang quản trị: Danh mục / Thương hiệu → sửa
+   → ô Meta title, Meta description, Mô tả.
+
+## Báo cáo Search Console hằng tuần (SEO 9)
+
+- 7:00 sáng thứ Hai, SEO 9 lấy số liệu 28 ngày gần nhất (so với 28 ngày trước) → tab **BaoCaoTuan**:
+  lượt bấm, lượt hiển thị, CTR, vị trí trung bình theo **trang** và theo **từ khóa**, cột `goi_y` ghi
+  việc nên làm (gần top, tụt hạng, CTR thấp, mất hiển thị).
+- Cần credential **Google Search Console** trong n8n: Credentials → Add credential → **Google OAuth2 API**
+  - Client ID, Client Secret: giống credential Google Sheets (Google Cloud → dự án n8n-seo → Clients)
+  - Scope: `https://www.googleapis.com/auth/webmasters.readonly`
+  - Bấm **Sign in with Google** bằng tài khoản đã thêm maytracdia.store trong Search Console.
+- Web mới nên vài tuần đầu báo cáo có thể trống; Google cần thời gian ghi nhận lượt hiển thị.

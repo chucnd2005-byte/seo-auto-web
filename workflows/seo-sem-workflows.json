@@ -885,7 +885,7 @@
         ],
         "parameters": {
           "mode": "runOnceForAllItems",
-          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Merge Keyword Planner volumes, then score TP / RD / BV / KP (template 00_Tham_so).\nconst params = {};\nfor (const i of $('Đọc ThamSo').all()) {\n  const r = i.json; const d = norm(r.dong_sp);\n  if (d) params[d] = { vung: s(r.vung), muc_tieu: s(r.muc_tieu), wV: +String(r.wV).replace(',', '.'), wKD: +String(r.wKD).replace(',', '.'), wI: +String(r.wI).replace(',', '.') };\n}\nconst BV = {\n  'online sales': { Navigational: 2, Informational: 2, Commercial: 2, Transactional: 3 },\n  'offline sales': { Navigational: 2, Informational: 2, Commercial: 2, Transactional: 3 },\n  'leads': { Navigational: 2, Informational: 3, Commercial: 3, Transactional: 1 },\n  'market awareness': { Navigational: 3, Informational: 1, Commercial: 2, Transactional: 1 },\n  'information & entertainment': { Navigational: 1, Informational: 3, Commercial: 1, Transactional: 1 },\n  'persuasion': { Navigational: 1, Informational: 3, Commercial: 2, Transactional: 1 },\n};\nconst parseVol = (v) => {\n  const t = s(v).toLowerCase().replace(/\\s/g, '');\n  if (!t) return null;\n  const k = (x) => { const m = x.match(/^([\\d.,]+)(k|n|m|tr)?$/); if (!m) return NaN; let n = +m[1].replace(/[.,](?=\\d{3}\\b)/g, '').replace(',', '.'); if (m[2] === 'k' || m[2] === 'n') n *= 1000; if (m[2] === 'm' || m[2] === 'tr') n *= 1e6; return n; };\n  const parts = t.split(/[–-]/);\n  const nums = parts.map(k).filter((n) => !isNaN(n));\n  if (!nums.length) return null;\n  return Math.round(nums.length > 1 ? (nums[0] + nums[1]) / 2 : nums[0]);\n};\n// Niche-market TP scale (owner approved 04/12/2026): >=1000 = 3, 300-999 = 2, 100-299 = 1, <100 = 0.\nconst tp = (v) => (v === null || v === '' ? '' : v >= 1000 ? 3 : v >= 300 ? 2 : v >= 100 ? 1 : 0);\nconst rdOf = (kd, tool) => {\n  if (s(kd) === '') return '';\n  const n = +String(kd).replace(',', '.');\n  if (tool === 'Thủ công') return Math.max(0, Math.min(3, Math.round(n)));\n  if (tool === 'Ahrefs') return n <= 10 ? 3 : n <= 30 ? 2 : n <= 70 ? 1 : 0;\n  return n < 30 ? 3 : n < 50 ? 2 : n < 70 ? 1 : 0; // Semrush\n};\nconst kpVol = {};\nconst kpOrder = [];\nfor (const i of $('Đọc KP_Import').all()) {\n  const kw = norm(i.json.tu_khoa); const v = parseVol(i.json.volume);\n  if (!kw || kw.startsWith('(') || v === null) continue;\n  if (!(kw in kpVol)) kpOrder.push(kw);\n  kpVol[kw] = v;\n}\nconst rows = new Map();\nfor (const i of $('Đọc Master').all()) {\n  const r = { ...i.json }; delete r.row_number;\n  const kw = norm(r.tu_khoa); if (!kw) continue;\n  r.tu_khoa = kw; rows.set(kw, r);\n}\nconst idTerms = {}; for (const i of $('Đọc ThamSo').all()) { const d = norm(i.json.dong_sp); if (d) idTerms[d] = s(i.json.tu_nhan_dien).split(',').map((t) => norm(t)).filter(Boolean); }\nconst defaultDong = (kw) => {\n  for (const d of Object.keys(params)) { if ((idTerms[d] || []).some((t) => kw.includes(t))) return d; }\n  for (const d of Object.keys(params)) { const c = d.replace(/^(máy|dịch vụ)\\s+/, '').split(/[\\s/]+/).slice(0, 2).join(' '); if (c && kw.includes(c)) return d; }\n  return '';\n};\nfor (const kw of kpOrder) {\n  if (!rows.has(kw)) {\n    const d = defaultDong(kw);\n    rows.set(kw, { tu_khoa: kw, ma_seed: '', dong_sp: d ? Object.keys(params).find((x) => x === d) : '', nguon: 'Keyword Planner', intent: guessIntent(kw), ngay_them: today });\n  }\n}\nconst titleCase = {}; for (const i of $('Đọc ThamSo').all()) titleCase[norm(i.json.dong_sp)] = s(i.json.dong_sp);\nconst out = [];\nfor (const [kw, r] of rows) {\n  if (kw in kpVol) { r.volume = kpVol[kw]; r.ngay_lay_so = today; }\n  const v = s(r.volume) === '' ? null : +r.volume;\n  r.tp = tp(v);\n  r.rd = rdOf(r.kd, s(r.cong_cu_kd));\n  if (!s(r.intent)) r.intent = guessIntent(kw);\n  const p = params[norm(r.dong_sp)];\n  if (p && titleCase[norm(r.dong_sp)]) r.dong_sp = titleCase[norm(r.dong_sp)];\n  r.muc_tieu = p ? p.muc_tieu : '';\n  r.vung = p ? p.vung : '';\n  r.bv = p && BV[norm(p.muc_tieu)] ? BV[norm(p.muc_tieu)][s(r.intent)] || '' : '';\n  // Template step 7 filter: competitor shop names and off-topic queries are excluded automatically (owner can override by clearing loc).\n  const COMPETITORS = ['việt thanh', 'nguyễn kim', 'sao việt', 'thành đạt', 'trắc địa sài gòn', 'hải ly', 'rtkvn', 'nhật bãi'];\n  const OFFTOPIC = ['tiếng trung', 'máy bay', 'xào', ' @ ', 'hình ảnh', 'công suất', 'khấu hao'];\n  if (!s(r.loc) && COMPETITORS.some((x) => kw.includes(x))) { r.loc = 'Loại'; r.ghi_chu = 'Tên đối thủ'; }\n  else if (!s(r.loc) && OFFTOPIC.some((x) => (' ' + kw + ' ').includes(x))) { r.loc = 'Loại'; r.ghi_chu = 'Không đúng nhu cầu mua/sử dụng thiết bị'; }\n  if (s(r.loc) === 'Loại') { r.kp = ''; r.uu_tien = 'Loại'; }\n  else if (p && r.tp !== '' && r.rd !== '' && r.bv !== '') {\n    const kp = Math.round((p.wV * r.tp + p.wKD * r.rd + p.wI * r.bv) * 100) / 100;\n    r.kp = kp; r.uu_tien = kp >= 2.4 ? 'Ưu tiên cao' : kp >= 1.5 ? 'Triển khai sau' : 'Chưa ưu tiên';\n  } else {\n    r.kp = '';\n    r.uu_tien = !p ? 'Thiếu dòng SP' : r.tp === '' ? 'Chờ volume' : r.rd === '' ? 'Chờ chấm RD (SERP)' : 'Thiếu intent';\n  }\n  out.push({ json: r });\n}\nreturn out;"
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Merge Keyword Planner volumes, then score TP / RD / BV / KP (template 00_Tham_so).\nconst params = {};\nfor (const i of $('Đọc ThamSo').all()) {\n  const r = i.json; const d = norm(r.dong_sp);\n  if (d) params[d] = { vung: s(r.vung), muc_tieu: s(r.muc_tieu), wV: +String(r.wV).replace(',', '.'), wKD: +String(r.wKD).replace(',', '.'), wI: +String(r.wI).replace(',', '.') };\n}\nconst BV = {\n  'online sales': { Navigational: 2, Informational: 2, Commercial: 2, Transactional: 3 },\n  'offline sales': { Navigational: 2, Informational: 2, Commercial: 2, Transactional: 3 },\n  'leads': { Navigational: 2, Informational: 3, Commercial: 3, Transactional: 1 },\n  'market awareness': { Navigational: 3, Informational: 1, Commercial: 2, Transactional: 1 },\n  'information & entertainment': { Navigational: 1, Informational: 3, Commercial: 1, Transactional: 1 },\n  'persuasion': { Navigational: 1, Informational: 3, Commercial: 2, Transactional: 1 },\n};\nconst parseVol = (v) => {\n  const t = s(v).toLowerCase().replace(/\\s/g, '');\n  if (!t) return null;\n  const k = (x) => { const m = x.match(/^([\\d.,]+)(k|n|m|tr)?$/); if (!m) return NaN; let n = +m[1].replace(/[.,](?=\\d{3}\\b)/g, '').replace(',', '.'); if (m[2] === 'k' || m[2] === 'n') n *= 1000; if (m[2] === 'm' || m[2] === 'tr') n *= 1e6; return n; };\n  const parts = t.split(/[–-]/);\n  const nums = parts.map(k).filter((n) => !isNaN(n));\n  if (!nums.length) return null;\n  return Math.round(nums.length > 1 ? (nums[0] + nums[1]) / 2 : nums[0]);\n};\n// Niche-market TP scale (owner approved 04/12/2026): >=1000 = 3, 300-999 = 2, 100-299 = 1, <100 = 0.\nconst tp = (v) => (v === null || v === '' ? '' : v >= 1000 ? 3 : v >= 300 ? 2 : v >= 100 ? 1 : 0);\nconst rdOf = (kd, tool) => {\n  if (s(kd) === '') return '';\n  const n = +String(kd).replace(',', '.');\n  if (tool === 'Thủ công') return Math.max(0, Math.min(3, Math.round(n)));\n  if (tool === 'Ahrefs') return n <= 10 ? 3 : n <= 30 ? 2 : n <= 70 ? 1 : 0;\n  return n < 30 ? 3 : n < 50 ? 2 : n < 70 ? 1 : 0; // Semrush\n};\nconst kpVol = {};\nconst kpOrder = [];\nfor (const i of $('Đọc KP_Import').all()) {\n  const kw = norm(i.json.tu_khoa); const v = parseVol(i.json.volume);\n  if (!kw || kw.startsWith('(') || v === null) continue;\n  if (!(kw in kpVol)) kpOrder.push(kw);\n  kpVol[kw] = v;\n}\nconst rows = new Map();\nfor (const i of $('Đọc Master').all()) {\n  const r = { ...i.json }; delete r.row_number;\n  const kw = norm(r.tu_khoa); if (!kw) continue;\n  r.tu_khoa = kw; rows.set(kw, r);\n}\nconst idTerms = {}; for (const i of $('Đọc ThamSo').all()) { const d = norm(i.json.dong_sp); if (d) idTerms[d] = s(i.json.tu_nhan_dien).split(',').map((t) => norm(t)).filter(Boolean); }\nconst defaultDong = (kw) => {\n  for (const d of Object.keys(params)) { if ((idTerms[d] || []).some((t) => kw.includes(t))) return d; }\n  for (const d of Object.keys(params)) { const c = d.replace(/^(máy|dịch vụ)\\s+/, '').split(/[\\s/]+/).slice(0, 2).join(' '); if (c && kw.includes(c)) return d; }\n  return '';\n};\nfor (const kw of kpOrder) {\n  if (!rows.has(kw)) {\n    const d = defaultDong(kw);\n    rows.set(kw, { tu_khoa: kw, ma_seed: '', dong_sp: d ? Object.keys(params).find((x) => x === d) : '', nguon: 'Keyword Planner', intent: guessIntent(kw), ngay_them: today });\n  }\n}\nconst titleCase = {}; for (const i of $('Đọc ThamSo').all()) titleCase[norm(i.json.dong_sp)] = s(i.json.dong_sp);\nconst out = [];\nfor (const [kw, r] of rows) {\n  if (kw in kpVol) { r.volume = kpVol[kw]; r.ngay_lay_so = today; }\n  const v = s(r.volume) === '' ? null : +r.volume;\n  r.tp = tp(v);\n  r.rd = rdOf(r.kd, s(r.cong_cu_kd));\n  if (!s(r.intent)) r.intent = guessIntent(kw);\n  const p = params[norm(r.dong_sp)];\n  if (p && titleCase[norm(r.dong_sp)]) r.dong_sp = titleCase[norm(r.dong_sp)];\n  r.muc_tieu = p ? p.muc_tieu : '';\n  r.vung = p ? p.vung : '';\n  r.bv = p && BV[norm(p.muc_tieu)] ? BV[norm(p.muc_tieu)][s(r.intent)] || '' : '';\n  // Template step 7 filter: competitor shop names and off-topic queries are excluded automatically (owner can override by clearing loc).\n  const COMPETITORS = ['việt thanh', 'nguyễn kim', 'sao việt', 'thành đạt', 'trắc địa sài gòn', 'hải ly', 'rtkvn'];\n  const OFFTOPIC = ['tiếng trung', 'máy bay', 'xào', ' @ ', 'hình ảnh', 'công suất', 'khấu hao'];\n  if (!s(r.loc) && COMPETITORS.some((x) => kw.includes(x))) { r.loc = 'Loại'; r.ghi_chu = 'Tên đối thủ'; }\n  else if (!s(r.loc) && OFFTOPIC.some((x) => (' ' + kw + ' ').includes(x))) { r.loc = 'Loại'; r.ghi_chu = 'Không đúng nhu cầu mua/sử dụng thiết bị'; }\n  if (s(r.loc) === 'Loại') { r.kp = ''; r.uu_tien = 'Loại'; }\n  else if (p && r.tp !== '' && r.rd !== '' && r.bv !== '') {\n    const kp = Math.round((p.wV * r.tp + p.wKD * r.rd + p.wI * r.bv) * 100) / 100;\n    r.kp = kp; r.uu_tien = kp >= 2.4 ? 'Ưu tiên cao' : kp >= 1.5 ? 'Triển khai sau' : 'Chưa ưu tiên';\n  } else {\n    r.kp = '';\n    r.uu_tien = !p ? 'Thiếu dòng SP' : r.tp === '' ? 'Chờ volume' : r.rd === '' ? 'Chờ chấm RD (SERP)' : 'Thiếu intent';\n  }\n  out.push({ json: r });\n}\nreturn out;"
         }
       },
       {
@@ -5053,6 +5053,167 @@
       },
       {
         "id": "n16",
+        "name": "Tìm bài trụ cột đã đăng",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1900,
+          -200
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Devices without pillar_slug: use our published \"… là gì\" article about that device (HangDoi has public_url once it is live).\nconst out = [];\nfor (const l of $('Đọc ThamSo').all().map((i) => i.json)) {\n  if (!s(l.dong_sp) || s(l.pillar_slug)) continue;\n  const terms = s(l.tu_nhan_dien).split(',').map((t) => norm(t)).filter(Boolean);\n  const hit = $('Đọc HangDoi').all().map((i) => i.json).find((r) => s(r.public_url) && /là gì|là máy gì/.test(norm(r.focus_keyword)) && terms.some((t) => norm(r.focus_keyword).includes(t)));\n  if (hit) out.push({ json: { dong_sp: s(l.dong_sp), pillar_slug: s(hit.public_url).replace(/\\/$/, '').split('/').pop() } });\n}\nreturn out;"
+        }
+      },
+      {
+        "id": "n17",
+        "name": "Ghi bài trụ cột vào ThamSo",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          2100,
+          -200
+        ],
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "ThamSo"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [
+              "dong_sp"
+            ],
+            "schema": [
+              {
+                "id": "dong_sp",
+                "displayName": "dong_sp",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "demand",
+                "displayName": "demand",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "supply",
+                "displayName": "supply",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "vung",
+                "displayName": "vung",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "muc_tieu",
+                "displayName": "muc_tieu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "wV",
+                "displayName": "wV",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "wKD",
+                "displayName": "wKD",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "wI",
+                "displayName": "wI",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ghi_chu",
+                "displayName": "ghi_chu",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "tu_nhan_dien",
+                "displayName": "tu_nhan_dien",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "viet_bai_moi_ngay",
+                "displayName": "viet_bai_moi_ngay",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "pillar_slug",
+                "displayName": "pillar_slug",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "n18",
         "name": "Chọn chủ đề & soạn đề bài",
         "type": "n8n-nodes-base.code",
         "typeVersion": 2,
@@ -5062,11 +5223,11 @@
         ],
         "parameters": {
           "mode": "runOnceForAllItems",
-          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Pick the next topic and build the writing brief (all facts the model may use come from the Sheet).\nconst cfg = $('Cấu hình').first().json;\nconst model = $('Chọn model').first().json.model;\nconst written = new Set($('Đọc HangDoi').all().map((i) => norm(i.json.focus_keyword)).filter(Boolean));\nconst clusters = {}; for (const i of $('Đọc Cluster').all()) clusters[norm(i.json.nhom)] = i.json;\nconst master = $('Đọc Master').all().map((i) => i.json);\n// One article per product line marked \"Có\" in ThamSo.viet_bai_moi_ngay (e.g. thủy bình, toàn đạc, RTK).\nconst dongOf = {}; for (const r of master) if (s(r.tu_khoa)) dongOf[norm(r.tu_khoa)] = s(r.dong_sp);\nconst lines = $('Đọc ThamSo').all().map((i) => i.json).filter((r) => s(r.dong_sp) && /^c[oó]/i.test(s(r.viet_bai_moi_ngay)));\nconst kpOf = (m) => +String((clusters[norm(m.nhom)] || {}).kp_cao_nhat || 0).replace(',', '.');\nconst candidates = $('Đọc Mapping').all().map((i) => i.json)\n  .filter((m) => s(m.huong_xu_ly) === 'Tạo mới' && !/Đã viết|Bỏ qua/.test(s(m.trang_thai)) && !written.has(norm(m.tu_khoa_chinh)))\n  .map((m) => ({ ...m, dong_sp: s(m.dong_sp) || s((clusters[norm(m.nhom)] || {}).dong_sp) || dongOf[norm(m.tu_khoa_chinh)] || '' }));\nconst perLine = Math.max(1, +cfg.so_bai_moi_loai || 1);\nconst plain = (t) => norm(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');\nconst tok = (t) => new Set(plain(t).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !['may', 'cua', 'cho', 'nao', 'gia', 'the'].includes(w)));\nconst pages = $('Đọc TrangHienCo').all().map((i) => i.json).filter((p) => /san-pham|danh-muc|tin-tuc\\/[^/]+$/.test(s(p.url)) && !/chuyen-muc/.test(s(p.url)));\n// Anti-cannibalization: topics already covered by our articles (published pages + queue), compared without device words.\nconst idTerms = {}; for (const r of $('Đọc ThamSo').all().map((i) => i.json)) idTerms[norm(r.dong_sp)] = new Set([...tok(r.dong_sp), ...s(r.tu_nhan_dien).split(',').flatMap((x) => [...tok(x)])]);\nconst covered = [\n  ...$('Đọc HangDoi').all().map((i) => s(i.json.focus_keyword) + ' ' + s(i.json.title)),\n  ...pages.filter((p) => /tin-tuc\\//.test(s(p.url))).map((p) => s(p.tieu_de) + ' ' + s(p.h1)),\n];\nconst core = (text, dong) => { const ids = idTerms[norm(dong)] || new Set(); return new Set([...tok(text)].filter((w) => !ids.has(w))); };\nconst dup = (m) => {\n  const a = core(m.tu_khoa_chinh, m.dong_sp);\n  if (!a.size) return covered.some((c) => norm(c).includes(norm(m.tu_khoa_chinh)));\n  return covered.some((c) => { const b = core(c, m.dong_sp); let n = 0; for (const w of a) if (b.has(w)) n++; return n / a.size >= 0.75; });\n};\nconst todo = [];\nfor (const l of lines) {\n  // Blog posts suit informational/commercial topics; transactional/navigational groups belong on category/product pages.\n  // A device without a pillar article gets its \"… là gì\" overview first, which then becomes the pillar.\n  const noPillar = !s(l.pillar_slug);\n  const pillarFit = (m) => (noPillar && /là gì|là máy gì/.test(norm(m.tu_khoa_chinh)) ? 1 : 0);\n  const blogFit = (m) => (/Informational|Commercial/.test(s(m.intent)) ? 1 : 0);\n  candidates.filter((m) => norm(m.dong_sp) === norm(l.dong_sp) && !dup(m))\n    .sort((a, b) => pillarFit(b) - pillarFit(a) || blogFit(b) - blogFit(a) || kpOf(b) - kpOf(a)).slice(0, perLine)\n    .forEach((m) => todo.push({ ...m, pillar_slug: s(l.pillar_slug), la_tru_cot: pillarFit(m) === 1 }));\n}\nconst seeds = {}; for (const i of $('Đọc Seed').all()) seeds[s(i.json.ma_seed)] = i.json;\nconst masterRow = {}; for (const r of master) masterRow[norm(r.tu_khoa)] = r;\nconst gaps = $('Đọc DoiThuBaiViet').all().map((i) => i.json).filter((g) => s(g.khoang_trong) === 'Mình chưa có');\n// Our own published articles can be linked too (drafts are not public, so only \"Đã đăng\").\nconst ownPosts = $('Đọc HangDoi').all().map((i) => i.json).filter((r) => s(r.public_url)).map((r) => ({ url: s(r.public_url), tieu_de: s(r.title), meta_description: '' }));\npages.push(...ownPosts);\nconst out = [];\nfor (const m of todo) {\n  const c = clusters[norm(m.nhom)] || {};\n  const kws = s(c.cac_tu_khoa).split(', ').filter(Boolean);\n  const related = master.filter((r) => s(r.nhom) && norm(r.nhom) === norm(m.nhom)).map((r) => r.tu_khoa).slice(0, 12);\n  const comp = $('Đọc DoiThu').all().map((i) => i.json).filter((d) => norm(d.nhom) === norm(m.nhom))\n    .map((d) => '- ' + s(d.url) + ' (' + s(d.so_chu) + ' chữ, ' + s(d.so_h2) + ' mục H2, bảng: ' + s(d.co_bang) + ', FAQ: ' + s(d.co_faq) + '): ' + s(d.cac_h2).slice(0, 500)).join('\\n');\n  const t = tok(m.tu_khoa_chinh + ' ' + kws.join(' '));\n  const links = pages.map((p) => { const pt = tok(s(p.tieu_de) + ' ' + s(p.url)); let n = 0; for (const w of t) if (pt.has(w)) n++; return { p, n }; })\n    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 8)\n    .map((x) => '- ' + s(x.p.url).replace('https://maytracdia.store', '') + ' : ' + s(x.p.tieu_de).replace(/ \\| .*$/, '')\n      + (/san-pham/.test(s(x.p.url)) && s(x.p.meta_description) ? ' — THÔNG SỐ TRÊN WEB: ' + s(x.p.meta_description).replace(/Miễn phí vận chuyển.*$/i, '').slice(0, 220) : ''));\n  const pillar = m.pillar_slug ? pages.find((p) => s(p.url).endsWith('/' + m.pillar_slug)) : null;\n  // Insight (TTM) of the seed this keyword came from; head-term seeds fall back to a seed of the same device and intent.\n  const mr = masterRow[norm(m.tu_khoa_chinh)] || {};\n  const sd = seeds[s(mr.ma_seed)] || Object.values(seeds).find((x) => norm(x.dong_sp) === norm(m.dong_sp) && s(x.intent) === s(m.intent || c.intent)) || {};\n  // Competitor articles we do not cover yet on this topic (tab DoiThuBaiViet).\n  const tk = core(m.tu_khoa_chinh + ' ' + kws.slice(0, 3).join(' '), m.dong_sp);\n  const gapList = gaps.map((g) => { const gt = core(s(g.h1) || s(g.tieu_de), m.dong_sp); let n = 0; for (const w of tk) if (gt.has(w)) n++; return { g, n }; })\n    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 6).map((x) => '- ' + (s(x.g.h1) || s(x.g.tieu_de)) + ' (' + s(x.g.domain) + ')');\n  const prompt = [\n    'Bạn là biên tập viên SEO của website bán thiết bị trắc địa maytracdia.store (Trắc địa Lê Linh, bán toàn quốc, chốt đơn qua Zalo/hotline).',\n    'Viết MỘT bài blog tiếng Việt có dấu, giọng chuyên môn, dễ hiểu cho kỹ sư, thợ trắc địa và nhà thầu.',\n    '',\n    'TỪ KHÓA CHÍNH: ' + m.tu_khoa_chinh,\n    'TỪ KHÓA PHỤ (lồng tự nhiên): ' + [...new Set([...kws, ...related])].filter((k) => norm(k) !== norm(m.tu_khoa_chinh)).join(', '),\n    'INTENT: ' + s(m.intent || c.intent) + (s(sd.giai_doan) ? ' · Giai đoạn mua: ' + s(sd.giai_doan) : ''),\n    s(sd.insight) ? 'INSIGHT KHÁCH HÀNG (Truth – Tension – Motivation): ' + s(sd.insight) + '. Bài phải gọi đúng nỗi lo này và giải quyết nó.' : '',\n    m.la_tru_cot ? 'VAI TRÒ: BÀI TRỤ CỘT (pillar) của chủ đề \"' + m.dong_sp + '\": bao quát toàn bộ chủ đề (khái niệm, cấu tạo/nguyên lý, phân loại, ứng dụng, cách chọn, cách sử dụng cơ bản, bảo quản/hiệu chuẩn), mỗi mục ngắn gọn để sau này các bài chuyên sâu liên kết về. 2000–2800 chữ.' : 'VAI TRÒ: bài vệ tinh (cluster) đi sâu đúng một nhu cầu; không lan man sang chủ đề khác.',\n    '',\n    'ĐỐI THỦ ĐANG ĐỨNG TOP (phải sâu và hữu ích hơn họ, không sao chép):',\n    comp || '(chưa có dữ liệu đối thủ)',\n    '',\n    'CHỦ ĐỀ ĐỐI THỦ ĐÃ VIẾT MÀ WEB MÌNH CHƯA CÓ (liên quan, nên bao quát các ý chính này nếu đúng chủ đề bài):',\n    gapList.join('\\n') || '(không có)',\n    '',\n    'LIÊN KẾT NỘI BỘ ĐƯỢC PHÉP DÙNG (chỉ dùng các đường dẫn này, dạng tương đối, 3–6 link):',\n    links.join('\\n') || '- /danh-muc/may-thuy-binh : Máy thủy bình',\n    pillar ? '- ' + s(pillar.url).replace('https://maytracdia.store', '') + ' : bài trụ cột, BẮT BUỘC link ở đoạn mở đầu' : '',\n    '',\n    'YÊU CẦU:',\n    '- 1500–2200 chữ. Từ khóa chính xuất hiện trong 100 chữ đầu, trong title và ít nhất 1 thẻ H2.',\n    '- content_html chỉ dùng thẻ p, h2, h3, ul, ol, li, table/thead/tbody/tr/th/td, strong, em, a. KHÔNG dùng h1, không dùng markdown, không style/class.',\n    '- Có ít nhất 1 bảng, 1 danh sách bước hoặc checklist, ví dụ thực tế cụ thể.',\n    '- TUYỆT ĐỐI không bịa số liệu: thông số máy (độ phóng đại, sai số mm/km, chuẩn IP, trọng lượng...) CHỈ được lấy từ mục \"THÔNG SỐ TRÊN WEB\" ở trên; model nào không có thông số thì không nêu số. Không nêu giá bán, thống kê, năm thành lập, thị phần.',\n    '- Ví dụ tính toán được dùng số giả định nhưng phải ghi rõ là \"ví dụ\".',\n    '- Thuật ngữ: viết \"mia\" (KHÔNG viết \"miara\"), \"bọt thủy\", \"góc i\". Chu kỳ hiệu chuẩn viết \"định kỳ\", không ghi số tháng cụ thể.',\n    '- Cam kết của shop CHỈ được nêu: hiệu chuẩn máy trước khi giao, hỗ trợ kỹ thuật và hướng dẫn sử dụng, giao hàng toàn quốc, có cả máy mới và máy đã qua sử dụng. Không thêm cam kết khác (không \"24/7\", không \"kiểm tra trước khi thanh toán\", không \"giấy chứng nhận\", không tên thiết bị phòng lab).',\n    '- Dịch vụ của shop gọi là \"hiệu chuẩn\" (có thể nhắc từ \"kiểm định\" khi khách tìm từ đó). Không cam kết \"chính hãng\", \"CO/CQ\".',\n    '- Kết bài bằng đoạn kêu gọi: <a href=\"https://zalo.me/' + cfg.zalo + '\"><strong>Chat Zalo ' + cfg.zalo_hien_thi + ' để được tư vấn miễn phí</strong></a>.',\n    '- faq: 4–6 câu hỏi người dùng hay hỏi, trả lời 1–3 câu, không lặp lại nguyên văn nội dung bài.',\n    '- meta_title ≤ 60 ký tự, meta_description 130–155 ký tự, có từ khóa chính.',\n    '- slug: không dấu, gạch ngang, ngắn gọn, chứa từ khóa chính.',\n    cfg.yeu_cau_them ? '- YÊU CẦU THÊM CỦA CHỦ SHOP: ' + cfg.yeu_cau_them : '',\n  ].join('\\n');\n  const slugify = (t) => plain(t).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');\n  const chuyenMuc = /Informational/.test(s(m.intent || c.intent)) ? cfg.chuyen_muc_huong_dan : cfg.chuyen_muc_chon_may;\n  out.push({ json: { nhom: m.nhom, dong_sp: m.dong_sp, pillar_slug: m.pillar_slug, chuyen_muc: chuyenMuc, tu_khoa_chinh: m.tu_khoa_chinh, model, ma_bai: 'AI-' + slugify(m.tu_khoa_chinh).slice(0, 40),\n    body: { contents: [{ role: 'user', parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.7, maxOutputTokens: 16384, responseMimeType: 'application/json',\n        responseSchema: { type: 'OBJECT', required: ['title', 'slug', 'meta_title', 'meta_description', 'excerpt', 'content_html', 'faq', 'tags'],\n          properties: { title: { type: 'STRING' }, slug: { type: 'STRING' }, meta_title: { type: 'STRING' }, meta_description: { type: 'STRING' }, excerpt: { type: 'STRING' }, content_html: { type: 'STRING' },\n            tags: { type: 'ARRAY', items: { type: 'STRING' } },\n            faq: { type: 'ARRAY', items: { type: 'OBJECT', required: ['question', 'answer'], properties: { question: { type: 'STRING' }, answer: { type: 'STRING' } } } } } } } } } });\n}\nreturn out;"
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Pick the next topic and build the writing brief (all facts the model may use come from the Sheet).\nconst cfg = $('Cấu hình').first().json;\nconst model = $('Chọn model').first().json.model;\nconst written = new Set($('Đọc HangDoi').all().map((i) => norm(i.json.focus_keyword)).filter(Boolean));\nconst clusters = {}; for (const i of $('Đọc Cluster').all()) clusters[norm(i.json.nhom)] = i.json;\nconst master = $('Đọc Master').all().map((i) => i.json);\n// One article per product line marked \"Có\" in ThamSo.viet_bai_moi_ngay (e.g. thủy bình, toàn đạc, RTK).\nconst dongOf = {}; for (const r of master) if (s(r.tu_khoa)) dongOf[norm(r.tu_khoa)] = s(r.dong_sp);\nconst lines = $('Đọc ThamSo').all().map((i) => i.json).filter((r) => s(r.dong_sp) && /^c[oó]/i.test(s(r.viet_bai_moi_ngay)));\n// A published \"… là gì\" overview becomes the device's pillar automatically (same rule as node \"Tìm bài trụ cột đã đăng\").\nlet found = []; try { found = $('Tìm bài trụ cột đã đăng').all(); } catch (e) { found = []; }\nfor (const l of lines) if (!s(l.pillar_slug)) { const p = found.find((x) => norm(x.json.dong_sp) === norm(l.dong_sp)); if (p) l.pillar_slug = p.json.pillar_slug; }\nconst kpOf = (m) => +String((clusters[norm(m.nhom)] || {}).kp_cao_nhat || 0).replace(',', '.');\nconst candidates = $('Đọc Mapping').all().map((i) => i.json)\n  .filter((m) => s(m.huong_xu_ly) === 'Tạo mới' && !/Đã viết|Bỏ qua/.test(s(m.trang_thai)) && !written.has(norm(m.tu_khoa_chinh)))\n  .map((m) => ({ ...m, dong_sp: s(m.dong_sp) || s((clusters[norm(m.nhom)] || {}).dong_sp) || dongOf[norm(m.tu_khoa_chinh)] || '' }));\nconst perLine = Math.max(1, +cfg.so_bai_moi_loai || 1);\nconst plain = (t) => norm(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');\nconst tok = (t) => new Set(plain(t).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !['may', 'cua', 'cho', 'nao', 'gia', 'the'].includes(w)));\nconst pages = $('Đọc TrangHienCo').all().map((i) => i.json).filter((p) => /san-pham|danh-muc|tin-tuc\\/[^/]+$/.test(s(p.url)) && !/chuyen-muc/.test(s(p.url)));\n// Anti-cannibalization: topics already covered by our articles (published pages + queue), compared without device words.\nconst idTerms = {}; for (const r of $('Đọc ThamSo').all().map((i) => i.json)) idTerms[norm(r.dong_sp)] = new Set([...tok(r.dong_sp), ...s(r.tu_nhan_dien).split(',').flatMap((x) => [...tok(x)])]);\nconst covered = [\n  ...$('Đọc HangDoi').all().map((i) => s(i.json.focus_keyword) + ' ' + s(i.json.title)),\n  ...pages.filter((p) => /tin-tuc\\//.test(s(p.url))).map((p) => s(p.tieu_de) + ' ' + s(p.h1)),\n];\nconst core = (text, dong) => { const ids = idTerms[norm(dong)] || new Set(); return new Set([...tok(text)].filter((w) => !ids.has(w))); };\nconst dup = (m) => {\n  const a = core(m.tu_khoa_chinh, m.dong_sp);\n  if (!a.size) return covered.some((c) => norm(c).includes(norm(m.tu_khoa_chinh)));\n  return covered.some((c) => { const b = core(c, m.dong_sp); let n = 0; for (const w of a) if (b.has(w)) n++; return n / a.size >= 0.75; });\n};\nconst todo = [];\nfor (const l of lines) {\n  // Blog posts suit informational/commercial topics; transactional/navigational groups belong on category/product pages.\n  // A device without a pillar article gets its \"… là gì\" overview first, which then becomes the pillar.\n  const noPillar = !s(l.pillar_slug);\n  const pillarFit = (m) => (noPillar && /là gì|là máy gì/.test(norm(m.tu_khoa_chinh)) ? 1 : 0);\n  const blogFit = (m) => (/Informational|Commercial/.test(s(m.intent)) ? 1 : 0);\n  candidates.filter((m) => norm(m.dong_sp) === norm(l.dong_sp) && !dup(m))\n    .sort((a, b) => pillarFit(b) - pillarFit(a) || blogFit(b) - blogFit(a) || kpOf(b) - kpOf(a)).slice(0, perLine)\n    .forEach((m) => todo.push({ ...m, pillar_slug: s(l.pillar_slug), la_tru_cot: pillarFit(m) === 1 }));\n}\nconst seeds = {}; for (const i of $('Đọc Seed').all()) seeds[s(i.json.ma_seed)] = i.json;\nconst masterRow = {}; for (const r of master) masterRow[norm(r.tu_khoa)] = r;\nconst gaps = $('Đọc DoiThuBaiViet').all().map((i) => i.json).filter((g) => s(g.khoang_trong) === 'Mình chưa có');\n// Our own published articles can be linked too (drafts are not public, so only \"Đã đăng\").\nconst ownPosts = $('Đọc HangDoi').all().map((i) => i.json).filter((r) => s(r.public_url)).map((r) => ({ url: s(r.public_url), tieu_de: s(r.title), meta_description: '' }));\npages.push(...ownPosts);\nconst out = [];\nfor (const m of todo) {\n  const c = clusters[norm(m.nhom)] || {};\n  const kws = s(c.cac_tu_khoa).split(', ').filter(Boolean);\n  const related = master.filter((r) => s(r.nhom) && norm(r.nhom) === norm(m.nhom)).map((r) => r.tu_khoa).slice(0, 12);\n  const comp = $('Đọc DoiThu').all().map((i) => i.json).filter((d) => norm(d.nhom) === norm(m.nhom))\n    .map((d) => '- ' + s(d.url) + ' (' + s(d.so_chu) + ' chữ, ' + s(d.so_h2) + ' mục H2, bảng: ' + s(d.co_bang) + ', FAQ: ' + s(d.co_faq) + '): ' + s(d.cac_h2).slice(0, 500)).join('\\n');\n  const t = tok(m.tu_khoa_chinh + ' ' + kws.join(' '));\n  const links = pages.map((p) => { const pt = tok(s(p.tieu_de) + ' ' + s(p.url)); let n = 0; for (const w of t) if (pt.has(w)) n++; return { p, n }; })\n    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 8)\n    .map((x) => '- ' + s(x.p.url).replace('https://maytracdia.store', '') + ' : ' + s(x.p.tieu_de).replace(/ \\| .*$/, '')\n      + (/san-pham/.test(s(x.p.url)) && s(x.p.meta_description) ? ' — THÔNG SỐ TRÊN WEB: ' + s(x.p.meta_description).replace(/Miễn phí vận chuyển.*$/i, '').slice(0, 220) : ''));\n  const pillar = m.pillar_slug ? pages.find((p) => s(p.url).endsWith('/' + m.pillar_slug)) : null;\n  // Insight (TTM) of the seed this keyword came from; head-term seeds fall back to a seed of the same device and intent.\n  const mr = masterRow[norm(m.tu_khoa_chinh)] || {};\n  const sd = seeds[s(mr.ma_seed)] || Object.values(seeds).find((x) => norm(x.dong_sp) === norm(m.dong_sp) && s(x.intent) === s(m.intent || c.intent)) || {};\n  // Competitor articles we do not cover yet on this topic (tab DoiThuBaiViet).\n  const tk = core(m.tu_khoa_chinh + ' ' + kws.slice(0, 3).join(' '), m.dong_sp);\n  const gapList = gaps.map((g) => { const gt = core(s(g.h1) || s(g.tieu_de), m.dong_sp); let n = 0; for (const w of tk) if (gt.has(w)) n++; return { g, n }; })\n    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 6).map((x) => '- ' + (s(x.g.h1) || s(x.g.tieu_de)) + ' (' + s(x.g.domain) + ')');\n  const prompt = [\n    'Bạn là biên tập viên SEO của website bán thiết bị trắc địa maytracdia.store (Trắc địa Lê Linh, bán toàn quốc, chốt đơn qua Zalo/hotline).',\n    'Viết MỘT bài blog tiếng Việt có dấu, giọng chuyên môn, dễ hiểu cho kỹ sư, thợ trắc địa và nhà thầu.',\n    '',\n    'TỪ KHÓA CHÍNH: ' + m.tu_khoa_chinh,\n    'TỪ KHÓA PHỤ (lồng tự nhiên): ' + [...new Set([...kws, ...related])].filter((k) => norm(k) !== norm(m.tu_khoa_chinh)).join(', '),\n    'INTENT: ' + s(m.intent || c.intent) + (s(sd.giai_doan) ? ' · Giai đoạn mua: ' + s(sd.giai_doan) : ''),\n    s(sd.insight) ? 'INSIGHT KHÁCH HÀNG (Truth – Tension – Motivation): ' + s(sd.insight) + '. Bài phải gọi đúng nỗi lo này và giải quyết nó.' : '',\n    m.la_tru_cot ? 'VAI TRÒ: BÀI TRỤ CỘT (pillar) của chủ đề \"' + m.dong_sp + '\": bao quát toàn bộ chủ đề (khái niệm, cấu tạo/nguyên lý, phân loại, ứng dụng, cách chọn, cách sử dụng cơ bản, bảo quản/hiệu chuẩn), mỗi mục ngắn gọn để sau này các bài chuyên sâu liên kết về. 2000–2800 chữ.' : 'VAI TRÒ: bài vệ tinh (cluster) đi sâu đúng một nhu cầu; không lan man sang chủ đề khác.',\n    '',\n    'ĐỐI THỦ ĐANG ĐỨNG TOP (phải sâu và hữu ích hơn họ, không sao chép):',\n    comp || '(chưa có dữ liệu đối thủ)',\n    '',\n    'CHỦ ĐỀ ĐỐI THỦ ĐÃ VIẾT MÀ WEB MÌNH CHƯA CÓ (liên quan, nên bao quát các ý chính này nếu đúng chủ đề bài):',\n    gapList.join('\\n') || '(không có)',\n    '',\n    'LIÊN KẾT NỘI BỘ ĐƯỢC PHÉP DÙNG (chỉ dùng các đường dẫn này, dạng tương đối, 3–6 link):',\n    links.join('\\n') || '- /danh-muc/may-thuy-binh : Máy thủy bình',\n    pillar ? '- ' + s(pillar.url).replace('https://maytracdia.store', '') + ' : bài trụ cột, BẮT BUỘC link ở đoạn mở đầu' : '',\n    '',\n    'YÊU CẦU:',\n    '- 1500–2200 chữ. Từ khóa chính xuất hiện trong 100 chữ đầu, trong title và ít nhất 1 thẻ H2.',\n    '- content_html chỉ dùng thẻ p, h2, h3, ul, ol, li, table/thead/tbody/tr/th/td, strong, em, a. KHÔNG dùng h1, không dùng markdown, không style/class.',\n    '- Có ít nhất 1 bảng, 1 danh sách bước hoặc checklist, ví dụ thực tế cụ thể.',\n    '- TUYỆT ĐỐI không bịa số liệu: thông số máy (độ phóng đại, sai số mm/km, chuẩn IP, trọng lượng...) CHỈ được lấy từ mục \"THÔNG SỐ TRÊN WEB\" ở trên; model nào không có thông số thì không nêu số. Không nêu giá bán, thống kê, năm thành lập, thị phần.',\n    '- Ví dụ tính toán được dùng số giả định nhưng phải ghi rõ là \"ví dụ\".',\n    '- Thuật ngữ: viết \"mia\" (KHÔNG viết \"miara\"), \"bọt thủy\", \"góc i\". Chu kỳ hiệu chuẩn viết \"định kỳ\", không ghi số tháng cụ thể.',\n    '- Cam kết của shop CHỈ được nêu: hiệu chuẩn máy trước khi giao, hỗ trợ kỹ thuật và hướng dẫn sử dụng, giao hàng toàn quốc, có cả máy mới và máy đã qua sử dụng. Không thêm cam kết khác (không \"24/7\", không \"kiểm tra trước khi thanh toán\", không \"giấy chứng nhận\", không tên thiết bị phòng lab).',\n    '- Dịch vụ của shop gọi là \"hiệu chuẩn\" (có thể nhắc từ \"kiểm định\" khi khách tìm từ đó). Không cam kết \"chính hãng\", \"CO/CQ\".',\n    '- Kết bài bằng đoạn kêu gọi: <a href=\"https://zalo.me/' + cfg.zalo + '\"><strong>Chat Zalo ' + cfg.zalo_hien_thi + ' để được tư vấn miễn phí</strong></a>.',\n    '- faq: 4–6 câu hỏi người dùng hay hỏi, trả lời 1–3 câu, không lặp lại nguyên văn nội dung bài.',\n    '- meta_title ≤ 60 ký tự, meta_description 130–155 ký tự, có từ khóa chính.',\n    '- slug: không dấu, gạch ngang, ngắn gọn, chứa từ khóa chính.',\n    cfg.yeu_cau_them ? '- YÊU CẦU THÊM CỦA CHỦ SHOP: ' + cfg.yeu_cau_them : '',\n  ].join('\\n');\n  const slugify = (t) => plain(t).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');\n  const chuyenMuc = /Informational/.test(s(m.intent || c.intent)) ? cfg.chuyen_muc_huong_dan : cfg.chuyen_muc_chon_may;\n  out.push({ json: { nhom: m.nhom, dong_sp: m.dong_sp, pillar_slug: m.pillar_slug, chuyen_muc: chuyenMuc, tu_khoa_chinh: m.tu_khoa_chinh, model, ma_bai: 'AI-' + slugify(m.tu_khoa_chinh).slice(0, 40),\n    body: { contents: [{ role: 'user', parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.7, maxOutputTokens: 16384, responseMimeType: 'application/json',\n        responseSchema: { type: 'OBJECT', required: ['title', 'slug', 'meta_title', 'meta_description', 'excerpt', 'content_html', 'faq', 'tags'],\n          properties: { title: { type: 'STRING' }, slug: { type: 'STRING' }, meta_title: { type: 'STRING' }, meta_description: { type: 'STRING' }, excerpt: { type: 'STRING' }, content_html: { type: 'STRING' },\n            tags: { type: 'ARRAY', items: { type: 'STRING' } },\n            faq: { type: 'ARRAY', items: { type: 'OBJECT', required: ['question', 'answer'], properties: { question: { type: 'STRING' }, answer: { type: 'STRING' } } } } } } } } } });\n}\nreturn out;"
         }
       },
       {
-        "id": "n17",
+        "id": "n19",
         "name": "Gemini viết bài",
         "type": "n8n-nodes-base.httpRequest",
         "typeVersion": 4.2,
@@ -5104,7 +5265,7 @@
         "waitBetweenTries": 5000
       },
       {
-        "id": "n18",
+        "id": "n20",
         "name": "Dựng bài cho HangDoi",
         "type": "n8n-nodes-base.code",
         "typeVersion": 2,
@@ -5118,7 +5279,7 @@
         }
       },
       {
-        "id": "n19",
+        "id": "n21",
         "name": "Thêm vào HangDoi",
         "type": "n8n-nodes-base.googleSheets",
         "typeVersion": 4.5,
@@ -5362,7 +5523,7 @@
         }
       },
       {
-        "id": "n20",
+        "id": "n22",
         "name": "Đánh dấu Mapping",
         "type": "n8n-nodes-base.code",
         "typeVersion": 2,
@@ -5377,7 +5538,7 @@
         "executeOnce": true
       },
       {
-        "id": "n21",
+        "id": "n23",
         "name": "Cập nhật Mapping",
         "type": "n8n-nodes-base.googleSheets",
         "typeVersion": 4.5,
@@ -5673,6 +5834,11 @@
         "main": [
           [
             {
+              "node": "Tìm bài trụ cột đã đăng",
+              "type": "main",
+              "index": 0
+            },
+            {
               "node": "Chọn chủ đề & soạn đề bài",
               "type": "main",
               "index": 0
@@ -5746,6 +5912,17 @@
           ]
         ]
       },
+      "Tìm bài trụ cột đã đăng": {
+        "main": [
+          [
+            {
+              "node": "Ghi bài trụ cột vào ThamSo",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
       "Webhook (localhost)": {
         "main": [
           [
@@ -5762,6 +5939,421 @@
           [
             {
               "node": "Cấu hình",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "active": false,
+    "pinData": {},
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Ho_Chi_Minh"
+    }
+  },
+  {
+    "id": "SemGscReport09",
+    "name": "SEO 9 - Báo cáo Search Console hằng tuần",
+    "nodes": [
+      {
+        "id": "n24",
+        "name": "Ghi chú",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -300,
+          -340
+        ],
+        "parameters": {
+          "content": "## SEO 9 – Báo cáo Search Console hằng tuần\n7:00 sáng thứ Hai (hoặc bấm chạy): lấy lượt bấm, lượt hiển thị, CTR, vị trí trung bình của từng trang và từ khóa trong 28 ngày gần nhất, so với 28 ngày trước → tab **BaoCaoTuan**, kèm gợi ý (gần top, tụt hạng, CTR thấp).\nCần credential **Google Search Console** (loại Google OAuth2 API, scope `https://www.googleapis.com/auth/webmasters.readonly`) và bật Search Console API trong Google Cloud.",
+          "width": 560,
+          "height": 240
+        }
+      },
+      {
+        "id": "n25",
+        "name": "Chạy",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "n26",
+        "name": "Thứ Hai 7:00",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          -160
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "weeks",
+                "triggerAtDay": [
+                  1
+                ],
+                "triggerAtHour": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "n27",
+        "name": "Danh sách site",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          200,
+          0
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://www.googleapis.com/webmasters/v3/sites",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleOAuth2Api",
+          "options": {
+            "batching": {
+              "batch": {
+                "batchSize": 1,
+                "batchInterval": 1500
+              }
+            },
+            "timeout": 30000
+          }
+        },
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 5000
+      },
+      {
+        "id": "n28",
+        "name": "Khoảng ngày",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          400,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\n// Search Console data lags ~3 days. Compare the last 28 days with the 28 days before.\nconst sites = ($input.first().json.siteEntry || []).map((x) => x.siteUrl);\nconst site = sites.find((u) => /^sc-domain:maytracdia\\.store$/.test(u)) || sites.find((u) => /maytracdia\\.store/.test(u));\nif (!site) throw new Error('Tài khoản Google này chưa có maytracdia.store trong Search Console. Các site đang thấy: ' + (sites.join(', ') || '(không có)'));\nconst d = (n) => $now.setZone('Asia/Ho_Chi_Minh').minus({ days: n }).toFormat('yyyy-MM-dd');\nconst ky = { nay: [d(30), d(3)], truoc: [d(58), d(31)] };\nconst out = [];\nfor (const dim of ['page', 'query']) for (const k of ['nay', 'truoc'])\n  out.push({ json: { site, dim, ky: k, tu: ky[k][0], den: ky[k][1], body: { startDate: ky[k][0], endDate: ky[k][1], dimensions: [dim], rowLimit: 250, dataState: 'final' } } });\nreturn out;"
+        }
+      },
+      {
+        "id": "n29",
+        "name": "Search Console",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          600,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=https://www.googleapis.com/webmasters/v3/sites/{{ encodeURIComponent($json.site) }}/searchAnalytics/query",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleOAuth2Api",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.body) }}",
+          "options": {
+            "batching": {
+              "batch": {
+                "batchSize": 1,
+                "batchInterval": 1500
+              }
+            },
+            "timeout": 30000
+          }
+        },
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 5000
+      },
+      {
+        "id": "n30",
+        "name": "Lập báo cáo",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          800,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "\nconst s = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst norm = (t) => s(t).toLowerCase().normalize('NFC').replace(/\\s+/g, ' ');\nconst today = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy');\nconst BRANDS = ['sokkia','topcon','nikon','leica','trimble','south','hi-target','hi target','chc','chcnav','stonex','geomax','pentax','horizon','ruide','foif','spectra','dji','kolida','gowin','sanding','emlid'];\nfunction guessIntent(kw) {\n  const k = norm(kw);\n  if (/(giá|mua|bán|cho thuê|thuê|thanh lý|báo giá|ở đâu|địa chỉ|hà nội|tp\\.?hcm|hồ chí minh|sài gòn|đà nẵng|cần thơ|cũ|giá rẻ|chính hãng|sửa|hiệu chuẩn|kiểm định)/.test(k)) return 'Transactional';\n  if (/(so sánh|loại nào|tốt không|có tốt|nên mua|nên thuê|review|đánh giá|top |tiêu chí|chọn|khác nhau|hay)/.test(k)) return 'Commercial';\n  if (BRANDS.some((b) => k.includes(b)) && /[a-z]+\\s?-?\\d/.test(k)) return 'Navigational';\n  return 'Informational';\n}\n\nconst reqs = $('Khoảng ngày').all().map((i) => i.json);\nconst res = $input.all().map((i) => i.json.rows || []);\nconst data = { page: { nay: {}, truoc: {} }, query: { nay: {}, truoc: {} } };\nreqs.forEach((r, k) => { for (const row of res[k] || []) data[r.dim][r.ky][row.keys[0]] = row; });\nconst tu = reqs.find((r) => r.ky === 'nay').tu, den = reqs.find((r) => r.ky === 'nay').den;\nconst ngay = today + ' (' + tu + ' → ' + den + ')';\nconst r1 = (v) => Math.round(v * 10) / 10;\nconst out = [];\nfor (const dim of ['page', 'query']) {\n  const now = data[dim].nay, prev = data[dim].truoc;\n  const keys = new Set([...Object.keys(now), ...Object.keys(prev)]);\n  for (const key of keys) {\n    if (dim === 'page' && !/maytracdia\\.store/.test(key)) continue;\n    const a = now[key] || { clicks: 0, impressions: 0, ctr: 0, position: 0 };\n    const b = prev[key];\n    if (!now[key] && b && b.impressions < 20) continue;\n    const pos = a.position ? r1(a.position) : '';\n    const posPrev = b && b.position ? r1(b.position) : '';\n    const delta = pos !== '' && posPrev !== '' ? r1(posPrev - pos) : '';\n    const tips = [];\n    if (!now[key]) tips.push('Mất hiển thị so với kỳ trước');\n    else if (posPrev === '') tips.push('Mới xuất hiện');\n    if (delta !== '' && delta <= -3) tips.push('Tụt ' + Math.abs(delta) + ' bậc: xem lại nội dung, đối thủ mới');\n    if (delta !== '' && delta >= 3) tips.push('Lên ' + delta + ' bậc');\n    if (pos !== '' && pos > 3 && pos <= 15 && a.impressions >= 20) tips.push('Gần top: bổ sung nội dung, thêm link nội bộ trỏ về');\n    if (a.impressions >= 100 && a.ctr < 0.01) tips.push('CTR thấp: sửa meta title/description hấp dẫn hơn');\n    out.push({ json: {\n      khoa: today + '|' + dim + '|' + key, ngay_bao_cao: ngay, loai: dim === 'page' ? 'Trang' : 'Từ khóa',\n      muc: key, clicks: a.clicks, hien_thi: a.impressions, ctr: a.impressions ? r1(a.ctr * 100) + '%' : '',\n      vi_tri: pos, clicks_ky_truoc: b ? b.clicks : '', vi_tri_ky_truoc: posPrev, thay_doi_vi_tri: delta, goi_y: tips.join('; '),\n    } });\n  }\n}\nout.sort((x, y) => (x.json.loai === y.json.loai ? y.json.hien_thi - x.json.hien_thi : x.json.loai === 'Trang' ? -1 : 1));\nif (!out.length) out.push({ json: { khoa: today + '|trong', ngay_bao_cao: ngay, loai: 'Ghi chú', muc: 'Chưa có dữ liệu (web mới, Google chưa ghi nhận lượt hiển thị)' } });\nreturn out;"
+        }
+      },
+      {
+        "id": "n31",
+        "name": "Ghi BaoCaoTuan",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1000,
+          0
+        ],
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "mode": "url",
+            "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+          },
+          "sheetName": {
+            "__rl": true,
+            "mode": "name",
+            "value": "BaoCaoTuan"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {},
+            "matchingColumns": [
+              "khoa"
+            ],
+            "schema": [
+              {
+                "id": "khoa",
+                "displayName": "khoa",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ngay_bao_cao",
+                "displayName": "ngay_bao_cao",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "loai",
+                "displayName": "loai",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "muc",
+                "displayName": "muc",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "clicks",
+                "displayName": "clicks",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "hien_thi",
+                "displayName": "hien_thi",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "ctr",
+                "displayName": "ctr",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "vi_tri",
+                "displayName": "vi_tri",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "clicks_ky_truoc",
+                "displayName": "clicks_ky_truoc",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "vi_tri_ky_truoc",
+                "displayName": "vi_tri_ky_truoc",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "thay_doi_vi_tri",
+                "displayName": "thay_doi_vi_tri",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "goi_y",
+                "displayName": "goi_y",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "id": "wh9",
+        "name": "Webhook (localhost)",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          200
+        ],
+        "webhookId": "seo-9",
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "seo-9",
+          "responseMode": "onReceived",
+          "options": {}
+        }
+      },
+      {
+        "id": "sub9",
+        "name": "Gọi từ SEO tổng",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          0,
+          380
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      }
+    ],
+    "connections": {
+      "Chạy": {
+        "main": [
+          [
+            {
+              "node": "Danh sách site",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Danh sách site": {
+        "main": [
+          [
+            {
+              "node": "Khoảng ngày",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Khoảng ngày": {
+        "main": [
+          [
+            {
+              "node": "Search Console",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Search Console": {
+        "main": [
+          [
+            {
+              "node": "Lập báo cáo",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Lập báo cáo": {
+        "main": [
+          [
+            {
+              "node": "Ghi BaoCaoTuan",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Thứ Hai 7:00": {
+        "main": [
+          [
+            {
+              "node": "Danh sách site",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook (localhost)": {
+        "main": [
+          [
+            {
+              "node": "Danh sách site",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gọi từ SEO tổng": {
+        "main": [
+          [
+            {
+              "node": "Danh sách site",
               "type": "main",
               "index": 0
             }
